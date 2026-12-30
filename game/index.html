@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fjord &amp; Granite — Nordic Club Curling</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <canvas id="rink-canvas" aria-label="Fjord & Granite 3D Curling Sheet"></canvas>
+
+  <!-- Top Nordic Cedar & Brass Hanging Flip-Card Scoreboard -->
+  <header id="scoreboard-bar" class="cedar-panel">
+    <div class="club-brand">
+      <svg class="club-crest-svg" viewBox="0 0 36 36" aria-hidden="true">
+        <circle cx="18" cy="18" r="16" fill="none" stroke="#d4a85a" stroke-width="1.6"/>
+        <polygon points="18,3 20.5,14 18,18 15.5,14" fill="#e8eef4"/>
+        <polygon points="18,33 20.5,22 18,18 15.5,22" fill="#e8eef4"/>
+        <polygon points="3,18 14,15.5 18,18 14,20.5" fill="#d4a85a"/>
+        <polygon points="33,18 22,15.5 18,18 22,20.5" fill="#d4a85a"/>
+        <circle cx="18" cy="18" r="3.2" fill="#b9282c" stroke="#f4e6c8" stroke-width="1.1"/>
+      </svg>
+      <div class="brand-copy">
+        <div class="brand-title">FJORD &amp; GRANITE</div>
+        <div class="brand-meta">
+          <span id="hud-end-badge" class="brass-pill">END 1 / 4</span>
+          <span id="hud-fgz-badge" class="frost-pill">FGZ ACTIVE</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Authentic Club Hanging-Card Scoreboard -->
+    <div class="club-board" id="club-board">
+      <div class="board-row board-header">
+        <div class="col-team">TEAM</div>
+        <div class="col-hammer">HMR</div>
+        <div class="col-ends" id="board-end-headers"></div>
+        <div class="col-total">TOT</div>
+        <div class="col-stones">STONES</div>
+      </div>
+      <div class="board-row team-row" id="row-crimson">
+        <div class="col-team">
+          <span class="team-dot dot-crimson"></span>
+          <span class="team-name">CRIMSON</span>
+        </div>
+        <div class="col-hammer" id="hammer-crimson"></div>
+        <div class="col-ends" id="ends-crimson"></div>
+        <div class="col-total total-card" id="total-crimson">0</div>
+        <div class="col-stones" id="pips-crimson"></div>
+      </div>
+      <div class="board-row team-row" id="row-ochre">
+        <div class="col-team">
+          <span class="team-dot dot-ochre"></span>
+          <span class="team-name">OCHRE</span>
+        </div>
+        <div class="col-hammer" id="hammer-ochre"></div>
+        <div class="col-ends" id="ends-ochre"></div>
+        <div class="col-total total-card" id="total-ochre">0</div>
+        <div class="col-stones" id="pips-ochre"></div>
+      </div>
+    </div>
+
+    <!-- Right Telemetry & Controls -->
+    <div class="board-actions">
+      <div id="hud-shot-rock" class="shot-rock-badge">HOUSE OPEN</div>
+      <div class="icon-btn-group">
+        <button id="btn-camera" class="cedar-btn" title="Switch Camera (C)">CAM: OVERHEAD</button>
+        <button id="btn-pip" class="cedar-btn" title="Toggle House Zoom Inset (Z)">ZOOM</button>
+        <button id="btn-mute" class="cedar-btn" title="Toggle Sound (M)">SFX ON</button>
+        <button id="btn-restart" class="cedar-btn" title="New Match (R)">NEW</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Optional Top-Right Brushed-Brass Frame Over Three.js House Zoom PiP -->
+  <div id="house-pip-frame" class="hidden" aria-hidden="true">
+    <div class="pip-label">HOUSE ZOOM · 12 FT</div>
+  </div>
+
+  <!-- Live Rule / Event Toast -->
+  <div id="rink-toast" class="hidden" role="status" aria-live="polite"></div>
+
+  <!-- Bottom Floating Cedar & Glass Delivery / Sweeping Deck -->
+  <footer id="control-deck" class="cedar-panel">
+    <div class="deck-section turn-controls">
+      <span class="deck-label">CURL TURN</span>
+      <div class="turn-toggle">
+        <button id="btn-turn-out" class="turn-btn" title="Counter-Clockwise / Out-Turn (Q)">↺ OUT (Q)</button>
+        <button id="btn-turn-in" class="turn-btn active" title="Clockwise / In-Turn (E)">↻ IN (E)</button>
+      </div>
+    </div>
+
+    <div class="deck-section gauge-section" id="delivery-gauge-panel">
+      <div class="gauge-top">
+        <span class="deck-label" id="gauge-mode-label">DELIVERY WEIGHT</span>
+        <span class="gauge-readout" id="gauge-readout">BUTTON · 3.80 m/s</span>
+      </div>
+      <div class="weight-bar-wrap" id="weight-bar-wrap">
+        <div class="weight-zones">
+          <span class="wz wz-guard">GUARD</span>
+          <span class="wz wz-draw">DRAW</span>
+          <span class="wz wz-button">BUTTON</span>
+          <span class="wz wz-hack">HACK</span>
+          <span class="wz wz-takeout">TAKEOUT</span>
+        </div>
+        <div class="weight-fill" id="weight-fill"></div>
+        <div class="weight-needle" id="weight-needle"></div>
+      </div>
+    </div>
+
+    <div class="deck-section sweep-section hidden" id="sweep-live-panel">
+      <div class="gauge-top">
+        <span class="deck-label" id="sweep-status-label">SWEEP ICE GLAZE</span>
+        <span class="gauge-readout" id="glaze-readout">DRAG -0% · CURL -0%</span>
+      </div>
+      <div class="sweep-meter-track">
+        <div class="sweep-meter-fill" id="sweep-meter-fill"></div>
+      </div>
+      <div class="sweep-keys">
+        <span id="key-left" class="key-chip">A · LEFT EDGE</span>
+        <span id="key-both" class="key-chip">SPACE / CLICK · DUAL SWEEP</span>
+        <span id="key-right" class="key-chip">D · RIGHT EDGE</span>
+      </div>
+    </div>
+
+    <div class="deck-section status-section">
+      <div id="turn-banner" class="turn-banner">CRIMSON TO DELIVER</div>
+      <div id="control-hint" class="control-hint">Move mouse to aim · Hold Click / Space for weight</div>
+    </div>
+  </footer>
+
+  <!-- End-of-End Measurement & Scoring Card (Anchored Left so House Calipers Stay Visible!) -->
+  <aside id="end-summary-card" class="cedar-modal hidden" aria-live="polite">
+    <div class="modal-eyebrow" id="end-modal-eyebrow">END 1 MEASUREMENT</div>
+    <h2 class="modal-title" id="end-modal-title">Skagen Crimson Scores 2</h2>
+    <p class="modal-subtitle" id="end-modal-sub">Hammer passes to Oslo Ochre</p>
+    <div class="caliper-list" id="caliper-list"></div>
+    <div class="modal-actions">
+      <button id="btn-next-end" class="brass-cta">NEXT END →</button>
+    </div>
+  </aside>
+
+  <!-- Title / Match Setup Overlay (Cleanly Hidden During Live Gameplay & Shots) -->
+  <section id="title-overlay" class="title-overlay hidden">
+    <div class="title-card cedar-panel">
+      <div class="title-crest">
+        <svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true">
+          <circle cx="32" cy="32" r="29" fill="#172838" stroke="#d4a85a" stroke-width="2.2"/>
+          <polygon points="32,6 36,24 32,32 28,24" fill="#edf4fa"/>
+          <polygon points="32,58 36,40 32,32 28,40" fill="#edf4fa"/>
+          <polygon points="6,32 24,28 32,32 24,36" fill="#d4a85a"/>
+          <polygon points="58,32 40,28 32,32 40,36" fill="#d4a85a"/>
+          <circle cx="32" cy="32" r="6" fill="#b9282c" stroke="#f4e6c8" stroke-width="1.8"/>
+        </svg>
+      </div>
+      <h1>FJORD &amp; GRANITE</h1>
+      <p class="title-tagline">Nordic Cedar Pavilion Curling · Persistent Glaze &amp; Tactile Curl</p>
+      <div class="setup-grid">
+        <div class="setup-group">
+          <label>OPPONENT</label>
+          <div class="seg-buttons" id="setup-mode">
+            <button data-mode="ai" class="seg-btn active">vs Skip AI</button>
+            <button data-mode="local2p" class="seg-btn">Local 2P</button>
+          </div>
+        </div>
+        <div class="setup-group" id="setup-ai-wrap">
+          <label>SKIP AI TIER</label>
+          <div class="seg-buttons" id="setup-diff">
+            <button data-diff="club" class="seg-btn">Club</button>
+            <button data-diff="skip" class="seg-btn active">Skip</button>
+            <button data-diff="master" class="seg-btn">Master</button>
+          </div>
+        </div>
+        <div class="setup-group">
+          <label>MATCH FORMAT</label>
+          <div class="seg-buttons" id="setup-preset">
+            <button data-preset="club" class="seg-btn active">4 Ends · 6 Stones</button>
+            <button data-preset="championship" class="seg-btn">8 Ends · 8 Stones</button>
+          </div>
+        </div>
+      </div>
+      <div class="title-controls-note">
+        Aim with mouse · <strong>Q/E</strong> Curl Turn · Hold <strong>Click / Space</strong> for Weight · Sweep with <strong>Space / A / D</strong>
+      </div>
+      <button id="btn-start-match" class="brass-cta">STEP ONTO THE ICE</button>
+    </div>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
