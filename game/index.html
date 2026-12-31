@@ -3,11 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fjord &amp; Granite — Nordic Club Curling</title>
+  <title>Fjord &amp; Granite — 3D Nordic Club Curling</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <canvas id="rink-canvas" aria-label="Fjord & Granite 3D Curling Sheet"></canvas>
+
+  <!-- Floating In-World 3D Brass Caliper Distance Tags (End Summary) -->
+  <div id="caliper-tags-layer" aria-hidden="true"></div>
 
   <!-- Top Nordic Cedar & Brass Hanging Flip-Card Scoreboard -->
   <header id="scoreboard-bar" class="cedar-panel">
@@ -24,12 +27,12 @@
         <div class="brand-title">FJORD &amp; GRANITE</div>
         <div class="brand-meta">
           <span id="hud-end-badge" class="brass-pill">END 1 / 4</span>
-          <span id="hud-fgz-badge" class="frost-pill">FGZ ACTIVE</span>
+          <button id="btn-rink" class="rink-pill" title="Cycle Nordic Rink & Ice Physics (V)">FJORD CEDAR · BALANCED</button>
+          <span id="hud-fgz-badge" class="frost-pill">FGZ</span>
         </div>
       </div>
     </div>
 
-    <!-- Authentic Club Hanging-Card Scoreboard -->
     <div class="club-board" id="club-board">
       <div class="board-row board-header">
         <div class="col-team">TEAM</div>
@@ -39,20 +42,14 @@
         <div class="col-stones">STONES</div>
       </div>
       <div class="board-row team-row" id="row-crimson">
-        <div class="col-team">
-          <span class="team-dot dot-crimson"></span>
-          <span class="team-name">CRIMSON</span>
-        </div>
+        <div class="col-team"><span class="team-dot dot-crimson"></span><span class="team-name">CRIMSON</span></div>
         <div class="col-hammer" id="hammer-crimson"></div>
         <div class="col-ends" id="ends-crimson"></div>
         <div class="col-total total-card" id="total-crimson">0</div>
         <div class="col-stones" id="pips-crimson"></div>
       </div>
       <div class="board-row team-row" id="row-ochre">
-        <div class="col-team">
-          <span class="team-dot dot-ochre"></span>
-          <span class="team-name">OCHRE</span>
-        </div>
+        <div class="col-team"><span class="team-dot dot-ochre"></span><span class="team-name">OCHRE</span></div>
         <div class="col-hammer" id="hammer-ochre"></div>
         <div class="col-ends" id="ends-ochre"></div>
         <div class="col-total total-card" id="total-ochre">0</div>
@@ -60,24 +57,21 @@
       </div>
     </div>
 
-    <!-- Right Telemetry & Controls -->
     <div class="board-actions">
       <div id="hud-shot-rock" class="shot-rock-badge">HOUSE OPEN</div>
       <div class="icon-btn-group">
         <button id="btn-camera" class="cedar-btn" title="Switch Camera (C)">CAM: OVERHEAD</button>
         <button id="btn-pip" class="cedar-btn" title="Toggle House Zoom Inset (Z)">ZOOM</button>
-        <button id="btn-mute" class="cedar-btn" title="Toggle Sound (M)">SFX ON</button>
+        <button id="btn-mute" class="cedar-btn" title="Toggle Sound (M)">SFX</button>
         <button id="btn-restart" class="cedar-btn" title="New Match (R)">NEW</button>
       </div>
     </div>
   </header>
 
-  <!-- Optional Top-Right Brushed-Brass Frame Over Three.js House Zoom PiP -->
   <div id="house-pip-frame" class="hidden" aria-hidden="true">
     <div class="pip-label">HOUSE ZOOM · 12 FT</div>
   </div>
 
-  <!-- Live Rule / Event Toast -->
   <div id="rink-toast" class="hidden" role="status" aria-live="polite"></div>
 
   <!-- Bottom Floating Cedar & Glass Delivery / Sweeping Deck -->
@@ -85,23 +79,29 @@
     <div class="deck-section turn-controls">
       <span class="deck-label">CURL TURN</span>
       <div class="turn-toggle">
-        <button id="btn-turn-out" class="turn-btn" title="Counter-Clockwise / Out-Turn (Q)">↺ OUT (Q)</button>
-        <button id="btn-turn-in" class="turn-btn active" title="Clockwise / In-Turn (E)">↻ IN (E)</button>
+        <button id="btn-turn-out" class="turn-btn" title="Out-Turn (Q)">↺ OUT</button>
+        <button id="btn-turn-in" class="turn-btn active" title="In-Turn (E)">↻ IN</button>
+      </div>
+    </div>
+
+    <div class="deck-section called-section" id="called-shots-panel">
+      <span class="deck-label">SKIP CALL (1–4)</span>
+      <div class="called-toggle" id="called-shots">
+        <button data-call="guard" class="call-btn">1 GRD</button>
+        <button data-call="draw" class="call-btn active">2 DRW</button>
+        <button data-call="freeze" class="call-btn">3 FRZ</button>
+        <button data-call="takeout" class="call-btn">4 HIT</button>
       </div>
     </div>
 
     <div class="deck-section gauge-section" id="delivery-gauge-panel">
       <div class="gauge-top">
-        <span class="deck-label" id="gauge-mode-label">DELIVERY WEIGHT</span>
+        <span class="deck-label">WEIGHT · <span class="legend-nat">● CURL</span> <span class="legend-swp">● SWEPT LINE</span></span>
         <span class="gauge-readout" id="gauge-readout">BUTTON · 3.80 m/s</span>
       </div>
       <div class="weight-bar-wrap" id="weight-bar-wrap">
         <div class="weight-zones">
-          <span class="wz wz-guard">GUARD</span>
-          <span class="wz wz-draw">DRAW</span>
-          <span class="wz wz-button">BUTTON</span>
-          <span class="wz wz-hack">HACK</span>
-          <span class="wz wz-takeout">TAKEOUT</span>
+          <span class="wz">GUARD</span><span class="wz">DRAW</span><span class="wz">BUTTON</span><span class="wz">HACK</span><span class="wz">TAKEOUT</span>
         </div>
         <div class="weight-fill" id="weight-fill"></div>
         <div class="weight-needle" id="weight-needle"></div>
@@ -110,12 +110,10 @@
 
     <div class="deck-section sweep-section hidden" id="sweep-live-panel">
       <div class="gauge-top">
-        <span class="deck-label" id="sweep-status-label">SWEEP ICE GLAZE</span>
+        <span class="deck-label">SWEEP ICE GLAZE</span>
         <span class="gauge-readout" id="glaze-readout">DRAG -0% · CURL -0%</span>
       </div>
-      <div class="sweep-meter-track">
-        <div class="sweep-meter-fill" id="sweep-meter-fill"></div>
-      </div>
+      <div class="sweep-meter-track"><div class="sweep-meter-fill" id="sweep-meter-fill"></div></div>
       <div class="sweep-keys">
         <span id="key-left" class="key-chip">A · LEFT EDGE</span>
         <span id="key-both" class="key-chip">SPACE / CLICK · DUAL SWEEP</span>
@@ -125,26 +123,24 @@
 
     <div class="deck-section status-section">
       <div id="turn-banner" class="turn-banner">CRIMSON TO DELIVER</div>
-      <div id="control-hint" class="control-hint">Move mouse to aim · Hold Click / Space for weight</div>
+      <div id="control-hint" class="control-hint">Aim mouse · Hold Click / Space for weight</div>
     </div>
   </footer>
 
-  <!-- End-of-End Measurement & Scoring Card (Anchored Left so House Calipers Stay Visible!) -->
+  <!-- End-of-End Measurement Modal (Anchored Left so House Calipers Stay Unobstructed) -->
   <aside id="end-summary-card" class="cedar-modal hidden" aria-live="polite">
-    <div class="modal-eyebrow" id="end-modal-eyebrow">END 1 MEASUREMENT</div>
+    <div class="modal-eyebrow" id="end-modal-eyebrow">END 1 CALIPER MEASUREMENT</div>
     <h2 class="modal-title" id="end-modal-title">Skagen Crimson Scores 2</h2>
     <p class="modal-subtitle" id="end-modal-sub">Hammer passes to Oslo Ochre</p>
     <div class="caliper-list" id="caliper-list"></div>
-    <div class="modal-actions">
-      <button id="btn-next-end" class="brass-cta">NEXT END →</button>
-    </div>
+    <div class="modal-actions"><button id="btn-next-end" class="brass-cta">NEXT END →</button></div>
   </aside>
 
-  <!-- Title / Match Setup Overlay (Cleanly Hidden During Live Gameplay & Shots) -->
+  <!-- Title / Match Setup Overlay -->
   <section id="title-overlay" class="title-overlay hidden">
     <div class="title-card cedar-panel">
       <div class="title-crest">
-        <svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="48" height="48" aria-hidden="true">
           <circle cx="32" cy="32" r="29" fill="#172838" stroke="#d4a85a" stroke-width="2.2"/>
           <polygon points="32,6 36,24 32,32 28,24" fill="#edf4fa"/>
           <polygon points="32,58 36,40 32,32 28,40" fill="#edf4fa"/>
@@ -154,8 +150,16 @@
         </svg>
       </div>
       <h1>FJORD &amp; GRANITE</h1>
-      <p class="title-tagline">Nordic Cedar Pavilion Curling · Persistent Glaze &amp; Tactile Curl</p>
+      <p class="title-tagline">3D PBR Nordic Club Curling · Living Swept Ice &amp; Tactical Curl</p>
       <div class="setup-grid">
+        <div class="setup-group">
+          <label>NORDIC RINK &amp; ICE PROFILE</label>
+          <div class="seg-buttons" id="setup-rink">
+            <button data-rink="fjord" class="seg-btn active">Fjord Cedar</button>
+            <button data-rink="svalbard" class="seg-btn">Svalbard Curl</button>
+            <button data-rink="oslo" class="seg-btn">Oslo Fast</button>
+          </div>
+        </div>
         <div class="setup-group">
           <label>OPPONENT</label>
           <div class="seg-buttons" id="setup-mode">
@@ -180,7 +184,7 @@
         </div>
       </div>
       <div class="title-controls-note">
-        Aim with mouse · <strong>Q/E</strong> Curl Turn · Hold <strong>Click / Space</strong> for Weight · Sweep with <strong>Space / A / D</strong>
+        Mouse Aim · <strong>1–4</strong> Skip Call · <strong>Q/E</strong> Spin · Hold <strong>Click/Space</strong> Weight · Sweep <strong>Space / A / D</strong>
       </div>
       <button id="btn-start-match" class="brass-cta">STEP ONTO THE ICE</button>
     </div>

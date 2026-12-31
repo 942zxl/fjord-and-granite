@@ -4,7 +4,8 @@ import { evaluateAiSweep, planSkipStrategy } from './ai.js';
 import { CurlingAudio } from './audio.js';
 import { CAMERA_MODES, PHYSICS, TEAMS } from './config.js';
 import { InputController } from './input.js';
-import { CurlingWorld, predictShotTrajectory } from './physics.js';
+import { CurlingWorld, predictDualSweepLines } from './physics.js';
+import { getRinkPreset, RINK_ORDER } from './rink-presets.js';
 import { RinkScene } from './rink-scene.js';
 import { ScoreboardHUD } from './scoreboard.js';
 import { stageShowcaseShot } from './shots.js';
@@ -20,8 +21,9 @@ class FjordGraniteGame {
     this.shotParam = params.get('shot');
     const seedParam = Number(params.get('seed') || '1') || 1;
 
-    this.setupChoices = { mode: 'ai', aiDifficulty: 'skip', preset: 'club' };
+    this.setupChoices = { mode: 'ai', aiDifficulty: 'skip', preset: 'club', rinkId: 'fjord' };
     this.world = new CurlingWorld({ ...this.setupChoices, seed: seedParam });
+    this.scene.applyRinkTheme(this.world.rink);
     this.aiPlan = null;
     this.aiThinkTimer = 0;
     this.freezePhysics = false;
@@ -35,6 +37,11 @@ class FjordGraniteGame {
       onUserGesture: () => this.audio.ensureReady(),
       onDeliver: (shot) => this.deliverShot(shot),
       onSpinChange: () => this.audio.playWoodClick(),
+      onCallChange: (call) => {
+        this.audio.playWoodClick();
+        this.hud.showToast(`Skip calls ${call.label} — ${call.hint}`, 1.7);
+      },
+      onCycleRink: () => this.cycleRink(),
       onCycleCamera: () => this.cycleCamera(),
       onTogglePip: () => this.togglePip(),
       onToggleMute: () => this.toggleMute(),
@@ -67,11 +74,16 @@ class FjordGraniteGame {
 
   bindUiControls() {
     document.getElementById('btn-camera').addEventListener('click', () => this.cycleCamera());
+    document.getElementById('btn-rink').addEventListener('click', () => this.cycleRink());
     document.getElementById('btn-pip').addEventListener('click', () => this.togglePip());
     document.getElementById('btn-mute').addEventListener('click', () => this.toggleMute());
     document.getElementById('btn-restart').addEventListener('click', () => this.showTitleOverlay(true));
     document.getElementById('btn-turn-out').addEventListener('click', () => this.input.setSpin(-1));
     document.getElementById('btn-turn-in').addEventListener('click', () => this.input.setSpin(1));
+
+    document.querySelectorAll('#called-shots button').forEach((btn) => {
+      btn.addEventListener('click', () => this.input.selectCalledShot(btn.getAttribute('data-call')));
+    });
 
     document.getElementById('btn-next-end').addEventListener('click', () => {
       this.audio.playWoodClick();
@@ -102,6 +114,7 @@ class FjordGraniteGame {
       });
     };
 
+    wireSegGroup('setup-rink', 'rinkId', 'data-rink');
     wireSegGroup('setup-mode', 'mode', 'data-mode');
     wireSegGroup('setup-diff', 'aiDifficulty', 'data-diff');
     wireSegGroup('setup-preset', 'preset', 'data-preset');
@@ -127,11 +140,25 @@ class FjordGraniteGame {
     this.freezePhysics = false;
     this.showTitleOverlay(false);
     this.world.resetMatch({ ...this.setupChoices, seed: (Date.now() & 0xffff) || 1 });
+    this.scene.applyRinkTheme(this.world.rink);
     this.scene.updateEndCalipers(null);
     this.scene.glazeSurface.clear();
     this.aiPlan = null;
     this.aiThinkTimer = 0.7;
-    this.hud.showToast(`Match Started — ${TEAMS[this.world.hammer].short} holds End 1 Hammer`);
+    this.hud.showToast(`${this.world.rink.fullName} — ${TEAMS[this.world.hammer].short} holds End 1 Hammer`);
+  }
+
+  cycleRink() {
+    this.audio.playWoodClick();
+    const idx = RINK_ORDER.indexOf(this.world.rink.id);
+    const nextId = RINK_ORDER[(idx + 1) % RINK_ORDER.length];
+    this.setupChoices.rinkId = nextId;
+    this.world.setRink(nextId);
+    const preset = getRinkPreset(nextId);
+    this.scene.applyRinkTheme(preset);
+    this.hud.showToast(`${preset.fullName} · ${preset.iceBadge}`, 1.9);
+    this.hud.render(this.world, this.input.getState(), this.scene);
+    if (this.freezePhysics) this.scene.render();
   }
 
   cycleCamera() {
@@ -181,8 +208,8 @@ class FjordGraniteGame {
       if (this.world.isHumanTurn()) {
         this.input.tickCharge(frameDt);
         const st = this.input.getState();
-        const traj = predictShotTrajectory(st.aimAngle, st.speed, st.spinDir, this.world.glaze);
-        this.scene.updateAimOverlay(true, this.world.currentTeam, st.spinDir, traj);
+        const dualTraj = predictDualSweepLines(st.aimAngle, st.speed, st.spinDir, this.world.glaze, this.world.rink);
+        this.scene.updateAimOverlay(true, this.world.currentTeam, st.spinDir, dualTraj);
       } else {
         this.scene.updateAimOverlay(false);
         this.aiThinkTimer -= frameDt;

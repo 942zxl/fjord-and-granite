@@ -1,6 +1,7 @@
 // Fjord & Granite — mouse aiming, power-band weight charging, Q/E spin toggle & live sweeping controls.
 
 import { PHYSICS, SHEET } from './config.js';
+import { CALLED_SHOTS } from './rink-presets.js';
 
 export class InputController {
   constructor(canvas, scene, callbacks) {
@@ -8,9 +9,10 @@ export class InputController {
     this.scene = scene;
     this.cb = callbacks;
 
-    this.aimAngle = -0.055; // Slight initial curl compensation toward button
-    this.speed = 3.80;      // Default Button weight
-    this.spinDir = 1;       // +1 clockwise (In-Turn), -1 counter-clockwise (Out-Turn)
+    this.aimAngle = -0.055;
+    this.speed = 3.80;
+    this.spinDir = 1;
+    this.calledShot = 'draw';
     this.charging = false;
     this.chargeDir = 1;
     this.pointerDown = false;
@@ -116,6 +118,11 @@ export class InputController {
         this.setSpin(-1);
       } else if (k === 'e') {
         this.setSpin(1);
+      } else if (k === '1' || k === '2' || k === '3' || k === '4') {
+        const preset = CALLED_SHOTS[Number(k) - 1];
+        if (preset) this.selectCalledShot(preset.id);
+      } else if (k === 'v') {
+        this.cb.onCycleRink?.();
       } else if (k === 'c') {
         this.cb.onCycleCamera?.();
       } else if (k === 'z') {
@@ -153,6 +160,14 @@ export class InputController {
     this.cb.onSpinChange?.(this.spinDir);
   }
 
+  selectCalledShot(callId) {
+    const found = CALLED_SHOTS.find((c) => c.id === callId);
+    if (!found) return;
+    this.calledShot = found.id;
+    this.speed = found.speed;
+    this.cb.onCallChange?.(found);
+  }
+
   /** Advance smooth oscillatory weight gauge charging while holding Click or Space. */
   tickCharge(dt) {
     if (!this.charging) return;
@@ -186,6 +201,7 @@ export class InputController {
       aimAngle: this.aimAngle,
       speed: this.speed,
       spinDir: this.spinDir,
+      calledShot: this.calledShot,
       charging: this.charging,
     };
   }

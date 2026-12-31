@@ -22,7 +22,11 @@ export function describeWeightZone(speed) {
 export class ScoreboardHUD {
   constructor() {
     this.elEndBadge = document.getElementById('hud-end-badge');
+    this.elRinkBtn = document.getElementById('btn-rink');
     this.elFgzBadge = document.getElementById('hud-fgz-badge');
+    this.elCaliperTags = document.getElementById('caliper-tags-layer');
+    this.elCalledPanel = document.getElementById('called-shots-panel');
+    this.elCalledBtns = Array.from(document.querySelectorAll('#called-shots button'));
     this.elEndHeaders = document.getElementById('board-end-headers');
     this.elEndsCrimson = document.getElementById('ends-crimson');
     this.elEndsOchre = document.getElementById('ends-ochre');
@@ -69,8 +73,11 @@ export class ScoreboardHUD {
 
   /** Synchronize the wooden hanging-card scoreboard and bottom deck with the live CurlingWorld. */
   render(world, controlState, scene) {
-    // 1. End & Free Guard Zone badges
+    // 1. End, Rink Ice Profile & Free Guard Zone badges
     this.elEndBadge.textContent = `END ${world.end} / ${world.totalEnds}`;
+    if (this.elRinkBtn && world.rink) {
+      this.elRinkBtn.textContent = `${world.rink.name.toUpperCase()} · ${world.rink.iceBadge}`;
+    }
     const fgzRemaining = Math.max(0, world.preset.fgzStones - world.deliveredInEnd);
     if (fgzRemaining > 0 && world.phase !== 'end_summary' && world.phase !== 'match_over') {
       this.elFgzBadge.textContent = `FGZ · ${fgzRemaining} LEFT`;
@@ -137,6 +144,7 @@ export class ScoreboardHUD {
 
     if (world.phase === 'sliding') {
       this.elDeliveryPanel.classList.add('hidden');
+      this.elCalledPanel?.classList.add('hidden');
       this.elSweepPanel.classList.remove('hidden');
 
       const active = world.activeStone;
@@ -158,7 +166,11 @@ export class ScoreboardHUD {
         : 'Skip AI reading line and sweeping ice...';
     } else {
       this.elDeliveryPanel.classList.remove('hidden');
+      this.elCalledPanel?.classList.remove('hidden');
       this.elSweepPanel.classList.add('hidden');
+      if (this.elCalledBtns) {
+        this.elCalledBtns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-call') === controlState.calledShot));
+      }
 
       const pct = Math.max(0, Math.min(1, (controlState.speed - PHYSICS.minLaunchSpeed) / (PHYSICS.maxLaunchSpeed - PHYSICS.minLaunchSpeed)));
       const zone = describeWeightZone(controlState.speed);
@@ -183,8 +195,39 @@ export class ScoreboardHUD {
       }
     }
 
-    // 8. End-of-End Measurement Modal
+    // 8. End-of-End Measurement Modal & Floating In-World 3D Brass Caliper Badges
     this.renderEndModal(world);
+    this.renderFloatingCaliperTags(world, scene);
+  }
+
+  /** Project top 3 measured stones to viewport pixels and render floating brass distance tags. */
+  renderFloatingCaliperTags(world, scene) {
+    if (!this.elCaliperTags) return;
+    if ((world.phase !== 'end_summary' && world.phase !== 'match_over') || !world.endSummary?.ranked?.length) {
+      this.elCaliperTags.innerHTML = '';
+      return;
+    }
+    const top = world.endSummary.ranked.slice(0, 3);
+    const placed = [];
+    let html = '';
+    top.forEach((entry, idx) => {
+      const p = scene.projectWorldToScreen(entry.stone.x, 0.24, entry.stone.z);
+      if (!p.visible) return;
+      let tx = p.x;
+      let ty = p.y;
+      // Nudge vertically if two stone tags sit within 26px of each other
+      for (const prev of placed) {
+        if (Math.abs(tx - prev.x) < 76 && Math.abs(ty - prev.y) < 26) {
+          ty = prev.y + (ty >= prev.y ? 28 : -28);
+        }
+      }
+      placed.push({ x: tx, y: ty });
+      const isScoring = idx < world.endSummary.points;
+      const cm = Math.round(entry.dist * 100);
+      const label = isScoring ? `#${idx + 1} · ${cm} cm ★` : `#${idx + 1} · ${cm} cm`;
+      html += `<div class="caliper-tag ${isScoring ? 'scoring' : 'rival'}" style="left:${tx.toFixed(1)}px;top:${ty.toFixed(1)}px">${label}</div>`;
+    });
+    this.elCaliperTags.innerHTML = html;
   }
 
   renderStonePips(container, team, remaining, total) {

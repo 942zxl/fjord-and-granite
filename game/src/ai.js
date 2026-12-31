@@ -63,7 +63,7 @@ function simulateCandidateShot(world, candidate) {
     let moving = false;
     for (const s of simStones) {
       if (!s.inPlay) continue;
-      stepStoneCurlPhysics(s, stepDt, simGlaze, null);
+      stepStoneCurlPhysics(s, stepDt, simGlaze, null, world.rink);
       if (Math.hypot(s.vx, s.vz) >= STONE.stopSpeed) moving = true;
     }
     resolveGraniteCollisions(simStones, null);
@@ -234,8 +234,8 @@ export function evaluateAiSweep(world, plan) {
   const speed = Math.hypot(stone.vx, stone.vz);
   if (speed < 0.25) return { active: false, mode: 'both' };
 
-  // Estimate unswept stopping X coordinate
-  const estStopX = stone.x + (stone.vx * stone.vx) / (2 * PHYSICS.baseDecel);
+  const drag = PHYSICS.baseDecel * (world.rink ? world.rink.dragScale : 1.0);
+  const estStopX = stone.x + (stone.vx * stone.vx) / (2 * drag);
   const desiredX = plan.kind === 'Guard' ? 2.25 : plan.kind === 'Takeout' ? 6.4 : SHEET.teeX;
 
   if (estStopX < desiredX - 0.28) {

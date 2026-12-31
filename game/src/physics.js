@@ -2,6 +2,7 @@
 // granite collision solver, Free Guard Zone enforcement & end scoring rules.
 
 import { MATCH_PRESETS, PHYSICS, SHEET, STONE } from './config.js';
+import { getRinkPreset } from './rink-presets.js';
 
 /** Deterministic xorshift32 PRNG for reproducible AI variance and shot staging. */
 export function createSeededRng(seed = 1) {
@@ -31,10 +32,9 @@ export class GlazeField {
   }
 
   /** Fade existing glaze slightly between consecutive shots in the same end. */
-  fadeBetweenShots() {
-    const k = PHYSICS.glazeFadePerShot;
+  fadeBetweenShots(retention = PHYSICS.glazeFadePerShot) {
     for (let i = 0; i < this.cells.length; i++) {
-      this.cells[i] *= k;
+      this.cells[i] *= retention;
       if (this.cells[i] < 0.015) this.cells[i] = 0;
     }
     for (let i = this.strokeHistory.length - 1; i >= 0; i--) {
@@ -133,7 +133,7 @@ export function isStoneInFreeGuardZone(stone) {
 }
 
 /** Step a single moving stone under pebbled-ice drag, speed-dependent curl, and glaze modulation. */
-export function stepStoneCurlPhysics(stone, dt, glazeField, sweepInput = null) {
+export function stepStoneCurlPhysics(stone, dt, glazeField, sweepInput = null, rink = null) {
   if (!stone.inPlay) return;
   const speed = Math.hypot(stone.vx, stone.vz);
   if (speed < STONE.stopSpeed) {
@@ -146,13 +146,15 @@ export function stepStoneCurlPhysics(stone, dt, glazeField, sweepInput = null) {
 
   const dirX = stone.vx / speed;
   const dirZ = stone.vz / speed;
+  const dragScale = rink ? rink.dragScale : 1.0;
+  const curlScale = rink ? rink.curlScale : 1.0;
 
   // Sample existing persistent glaze beneath the running band
   let localGlaze = glazeField ? glazeField.sample(stone.x, stone.z) : 0;
 
-  // Apply live sweeping right in front of the active stone
+  // Apply live sweeping right in front of the active stone (stop sweeping sideways after collision)
   let edgeBias = 0;
-  if (sweepInput && sweepInput.active && stone.isActiveDelivery && stone.x < SHEET.teeX + 1.3) {
+  if (sweepInput && sweepInput.active && stone.isActiveDelivery && !stone.touchedInShot && stone.x < SHEET.teeX + 1.3) {
     const mode = sweepInput.mode || 'both';
     const power = mode === 'both' ? 1.0 : 0.68;
     const aheadDist = STONE.radius + 0.24;
@@ -167,7 +169,6 @@ export function stepStoneCurlPhysics(stone, dt, glazeField, sweepInput = null) {
     else if (mode === 'right') edgeBias = PHYSICS.edgeBiasAccel;
   }
 
-  // Track recent motion trail for visual sweep & recoil feedback
   stone.trailTick = (stone.trailTick || 0) + dt;
   if (stone.trailTick >= 0.028) {
     stone.trailTick = 0;
@@ -175,37 +176,27 @@ export function stepStoneCurlPhysics(stone, dt, glazeField, sweepInput = null) {
     if (stone.trail.length > 72) stone.trail.shift();
   }
 
-  // Asymmetric drag reduced by melted glaze film
-  const decel = PHYSICS.baseDecel * (1 - PHYSICS.glazeDragReduction * localGlaze);
+  // Asymmetric drag modulated by rink ice speed & swept glaze film
+  const decel = PHYSICS.baseDecel * dragScale * (1 - PHYSICS.glazeDragReduction * localGlaze);
   const nextSpeed = Math.max(0, speed - decel * dt);
 
-  // Authentic Shegelski-inspired curl: strengthens smoothly as speed falls toward the house
+  // Authentic Shegelski-inspired curl modulated by rink swing & melted glaze
   const spinSign = Math.abs(stone.omega) > 0.05 ? Math.sign(stone.omega) : 0;
   const speedCurlFactor = 0.38 + 0.62 / (1 + speed * 0.78);
-  const curlMag = PHYSICS.curlAccel * spinSign * (1 - PHYSICS.glazeCurlReduction * localGlaze) * speedCurlFactor;
+  const curlMag = PHYSICS.curlAccel * curlScale * spinSign * (1 - PHYSICS.glazeCurlReduction * localGlaze) * speedCurlFactor;
 
-  // Perpendicular right-hand normal in XZ plane: clockwise spin (+1) curls toward +Z (right of travel)
   const perpX = -dirZ;
   const perpZ = dirX;
+  stone.vx += (-dirX * decel + perpX * (curlMag + edgeBias)) * dt;
+  stone.vz += (-dirZ * decel + perpZ * (curlMag + edgeBias)) * dt;
 
-  const dvx = (-dirX * decel + perpX * (curlMag + edgeBias)) * dt;
-  const dvz = (-dirZ * decel + perpZ * (curlMag + edgeBias)) * dt;
-
-  stone.vx += dvx;
-  stone.vz += dvz;
-
-  // Prevent reverse overshoot at stop
   if (nextSpeed <= STONE.stopSpeed) {
     stone.vx = 0;
     stone.vz = 0;
   }
-
   stone.x += stone.vx * dt;
   stone.z += stone.vz * dt;
-
-  // Gentle angular velocity decay proportional to ice friction
-  const omegaDrag = 0.19 * (1 - 0.35 * localGlaze);
-  stone.omega *= Math.max(0, 1 - omegaDrag * dt);
+  stone.omega *= Math.max(0, 1 - 0.19 * (1 - 0.35 * localGlaze) * dt);
   stone.angle += stone.omega * dt;
   stone.lastGlaze = localGlaze;
 }
@@ -327,8 +318,8 @@ export function evaluateHouseScore(stones) {
   };
 }
 
-/** Lightweight forward rollout predicting a shot's curled trajectory across the current glaze field. */
-export function predictShotTrajectory(aimAngle, speed, spinDir, glazeField, maxSteps = 560) {
+/** Forward rollout predicting one curled path (optionally simulating full dual sweeping). */
+export function predictShotTrajectory(aimAngle, speed, spinDir, glazeField, rink = null, simulateSweep = false, maxSteps = 620) {
   const ghost = {
     x: SHEET.releaseX,
     z: 0,
@@ -337,12 +328,17 @@ export function predictShotTrajectory(aimAngle, speed, spinDir, glazeField, maxS
     omega: spinDir * PHYSICS.spinOmegaBase,
     angle: 0,
     inPlay: true,
+    isActiveDelivery: true,
     trail: [],
   };
 
   const points = [{ x: ghost.x, z: ghost.z }];
   for (let step = 0; step < maxSteps; step++) {
-    stepStoneCurlPhysics(ghost, PHYSICS.dt, glazeField, null);
+    const sw = simulateSweep && ghost.x >= SHEET.nearHogX + 0.9 && ghost.x <= SHEET.teeX + 0.9
+      ? { active: true, mode: 'both' }
+      : null;
+    // Pass null glazeField when simulating sweep so we never mutate the live world glaze!
+    stepStoneCurlPhysics(ghost, PHYSICS.dt, sw ? null : glazeField, sw, rink);
     if (step % 8 === 0) points.push({ x: ghost.x, z: ghost.z });
     if (Math.abs(ghost.z) >= SHEET.halfWidth - STONE.radius || ghost.x >= SHEET.backLineX + STONE.radius) break;
     if (Math.hypot(ghost.vx, ghost.vz) < STONE.stopSpeed) break;
@@ -351,21 +347,35 @@ export function predictShotTrajectory(aimAngle, speed, spinDir, glazeField, maxS
   return { points, endX: ghost.x, endZ: ghost.z };
 }
 
+/** Predict both the natural unswept curl arc and the straightened swept extension branch. */
+export function predictDualSweepLines(aimAngle, speed, spinDir, glazeField, rink = null) {
+  return {
+    natural: predictShotTrajectory(aimAngle, speed, spinDir, glazeField, rink, false),
+    swept: predictShotTrajectory(aimAngle, speed, spinDir, glazeField, rink, true),
+  };
+}
+
 /** Full stateful curling match world managing ends, hammer, Free Guard Zone, glaze, and physics. */
 export class CurlingWorld {
   constructor(options = {}) {
     this.preset = MATCH_PRESETS[options.preset || 'club'] || MATCH_PRESETS.club;
-    this.mode = options.mode || 'ai';        // 'ai' | 'local2p'
+    this.rink = getRinkPreset(options.rinkId || 'fjord');
+    this.mode = options.mode || 'ai';
     this.aiDifficulty = options.aiDifficulty || 'skip';
     this.rng = createSeededRng(options.seed || 1);
     this.glaze = new GlazeField();
     this.resetMatch(options);
   }
 
+  setRink(rinkId) {
+    this.rink = getRinkPreset(rinkId);
+  }
+
   resetMatch(options = {}) {
     if (options.preset && MATCH_PRESETS[options.preset]) {
       this.preset = MATCH_PRESETS[options.preset];
     }
+    if (options.rinkId) this.rink = getRinkPreset(options.rinkId);
     if (options.mode) this.mode = options.mode;
     if (options.aiDifficulty) this.aiDifficulty = options.aiDifficulty;
     if (options.seed !== undefined) this.rng = createSeededRng(options.seed);
@@ -407,7 +417,7 @@ export class CurlingWorld {
 
     // Fade previous glaze slightly before new shot begins
     if (this.deliveredInEnd > 0) {
-      this.glaze.fadeBetweenShots();
+      this.glaze.fadeBetweenShots(this.rink.glazeRetention);
     }
 
     // Snapshot pre-shot positions for Free Guard Zone validation
@@ -464,7 +474,7 @@ export class CurlingWorld {
     if (isSweeping) this.sweepState.phase += dt * 15.5;
 
     for (const s of this.stones) {
-      stepStoneCurlPhysics(s, dt, this.glaze, isSweeping ? this.sweepState : null);
+      stepStoneCurlPhysics(s, dt, this.glaze, isSweeping ? this.sweepState : null, this.rink);
     }
 
     const collisions = [];
