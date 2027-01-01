@@ -362,9 +362,22 @@ export class CurlingWorld {
     this.rink = getRinkPreset(options.rinkId || 'fjord');
     this.mode = options.mode || 'ai';
     this.aiDifficulty = options.aiDifficulty || 'skip';
+    this.rivalSkip = options.rivalSkip || null;
+    this.challenge = null;
     this.rng = createSeededRng(options.seed || 1);
     this.glaze = new GlazeField();
     this.resetMatch(options);
+  }
+
+  /** Effective rink physics parameters including progressive late-end frost wear. */
+  getEffectiveRink() {
+    const frostFactor = 1 + Math.max(0, (this.end || 1) - 1) * 0.015;
+    return {
+      ...this.rink,
+      dragScale: this.rink.dragScale * frostFactor,
+      curlScale: this.rink.curlScale * (1 + Math.max(0, (this.end || 1) - 1) * 0.022),
+      frostPct: Math.round((frostFactor - 1) * 100),
+    };
   }
 
   setRink(rinkId) {
@@ -378,7 +391,11 @@ export class CurlingWorld {
     if (options.rinkId) this.rink = getRinkPreset(options.rinkId);
     if (options.mode) this.mode = options.mode;
     if (options.aiDifficulty) this.aiDifficulty = options.aiDifficulty;
+    if (options.rivalSkip !== undefined) this.rivalSkip = options.rivalSkip;
     if (options.seed !== undefined) this.rng = createSeededRng(options.seed);
+    this.challenge = null;
+    this.challengeResult = null;
+    this.lastHogSplitSec = null;
 
     this.end = 1;
     this.totalEnds = this.preset.ends;
@@ -457,6 +474,8 @@ export class CurlingWorld {
     this.activeStone = stone;
     this.phase = 'sliding';
     this.shotElapsed = 0;
+    this.hogEnterElapsed = null;
+    this.hogSplitSec = null;
     this.lastNotice = '';
     this.lastCollisions = [];
     this.sweepState = { active: false, mode: 'both', phase: 0 };
@@ -468,13 +487,26 @@ export class CurlingWorld {
     if (this.phase !== 'sliding') return { collisions: [], shotFinished: false };
 
     this.shotElapsed += dt;
+    const effRink = this.getEffectiveRink();
     const isSweeping = Boolean(sweepInput && sweepInput.active && this.activeStone && this.activeStone.inPlay && Math.hypot(this.activeStone.vx, this.activeStone.vz) > 0.14);
     this.sweepState.active = isSweeping;
     this.sweepState.mode = (sweepInput && sweepInput.mode) || 'both';
     if (isSweeping) this.sweepState.phase += dt * 15.5;
 
+    // Authentic Olympic Hog-to-Hog stopwatch (scaled from compact 4.6m hog span to regulation 21.95m timing)
+    if (this.activeStone && this.activeStone.inPlay) {
+      if (this.hogEnterElapsed === null && this.activeStone.x >= SHEET.nearHogX) {
+        this.hogEnterElapsed = this.shotElapsed;
+      } else if (this.hogEnterElapsed !== null && this.hogSplitSec === null && this.activeStone.x >= SHEET.farHogX) {
+        const rawSpan = Math.max(0.4, this.shotElapsed - this.hogEnterElapsed);
+        // Scale compact sheet transit time (~1.58s draw / ~1.04s hit) to Olympic split (~13.6s draw / ~9.0s hit)
+        this.hogSplitSec = Number((rawSpan * 8.6).toFixed(1));
+        this.lastHogSplitSec = this.hogSplitSec;
+      }
+    }
+
     for (const s of this.stones) {
-      stepStoneCurlPhysics(s, dt, this.glaze, isSweeping ? this.sweepState : null, this.rink);
+      stepStoneCurlPhysics(s, dt, this.glaze, isSweeping ? this.sweepState : null, effRink);
     }
 
     const collisions = [];
@@ -540,6 +572,19 @@ export class CurlingWorld {
 
     if (delivered) delivered.isActiveDelivery = false;
     this.activeStone = null;
+
+    // Single-shot Tactical Challenge evaluation hook
+    if (this.challenge) {
+      this.challengeResult = this.challenge.evaluate(this);
+      this.endSummary = {
+        end: this.end,
+        ...evaluateHouseScore(this.stones),
+        nextHammer: this.hammer,
+        isSteal: false,
+      };
+      this.phase = 'end_summary';
+      return;
+    }
 
     // Check if the end is complete
     if (this.remaining.crimson === 0 && this.remaining.ochre === 0) {

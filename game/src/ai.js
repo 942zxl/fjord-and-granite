@@ -57,13 +57,14 @@ function simulateCandidateShot(world, candidate) {
   const fgzActive = world.deliveredInEnd + 1 <= world.preset.fgzStones;
   const simGlaze = world.glaze; // Read-only during planning rollout
 
+  const effRink = world.getEffectiveRink ? world.getEffectiveRink() : world.rink;
   // Use 2x coarse dt (1/60s) for fast, responsive AI planning
   const stepDt = PHYSICS.dt * 2;
   for (let step = 0; step < 360; step++) {
     let moving = false;
     for (const s of simStones) {
       if (!s.inPlay) continue;
-      stepStoneCurlPhysics(s, stepDt, simGlaze, null, world.rink);
+      stepStoneCurlPhysics(s, stepDt, simGlaze, null, effRink);
       if (Math.hypot(s.vx, s.vz) >= STONE.stopSpeed) moving = true;
     }
     resolveGraniteCollisions(simStones, null);
@@ -81,11 +82,16 @@ function simulateCandidateShot(world, candidate) {
     }
   }
 
-  return evaluateBoardValue(simStones, world.currentTeam, world.hammer, world.remaining[world.currentTeam]);
+  const baseVal = evaluateBoardValue(simStones, world.currentTeam, world.hammer, world.remaining[world.currentTeam], world.rivalSkip);
+  const skip = world.rivalSkip;
+  const styleBonus = skip
+    ? (candidate.kind === 'Takeout' ? (skip.takeoutBias - 1) * 9 : candidate.kind === 'Guard' ? (skip.guardBias - 1) * 8 : (skip.drawBias - 1) * 7)
+    : 0;
+  return baseVal + styleBonus;
 }
 
-/** Heuristic board evaluator capturing real curling tactics: shot rock, guards, backing & multi-point house control. */
-function evaluateBoardValue(stones, myTeam, hammer, myRemaining) {
+/** Heuristic board evaluator capturing real curling tactics: shot rock, guards, backing & Skip personality. */
+function evaluateBoardValue(stones, myTeam, hammer, myRemaining, rivalSkip = null) {
   const oppTeam = myTeam === 'crimson' ? 'ochre' : 'crimson';
   const score = evaluateHouseScore(stones);
   let value = 0;
@@ -123,11 +129,12 @@ function evaluateBoardValue(stones, myTeam, hammer, myRemaining) {
     } else if (isStoneInFreeGuardZone(s)) {
       if (s.team === myTeam) {
         myGuards++;
+        const guardScale = rivalSkip ? rivalSkip.guardBias : 1.0;
         // Center guards excel without hammer; corner guards excel with hammer early
         const isCenter = Math.abs(s.z) < 0.45;
-        if (!hasHammer && isCenter && myRemaining >= 3) value += 10.5;
-        else if (hasHammer && !isCenter && myRemaining >= 3) value += 9.5;
-        else value += 4.0;
+        if (!hasHammer && isCenter && myRemaining >= 3) value += 10.5 * guardScale;
+        else if (hasHammer && !isCenter && myRemaining >= 3) value += 9.5 * guardScale;
+        else value += 4.0 * guardScale;
       }
     }
   }

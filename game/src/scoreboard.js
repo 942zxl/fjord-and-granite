@@ -1,6 +1,7 @@
-// Fjord & Granite — authentic Nordic club hanging flip-card scoreboard & HUD manager.
+// Fjord & Granite — adaptive Nordic club flip-card scoreboard, Hog-to-Hog stopwatch,
+// non-occluding brass SVG leader-line caliper badges, sweep-bend callout & Bonspiel/Challenge HUD.
 
-import { CAMERA_MODES, PHYSICS, TEAMS, WEIGHT_ZONES } from './config.js';
+import { CAMERA_MODES, PHYSICS, SHEET, TEAMS, WEIGHT_ZONES } from './config.js';
 
 const HAMMER_SVG = `<span class="hammer-badge" title="Hammer (Last Stone Advantage)"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4 5.5L8.2 3L11.5 5.2L9.8 7.5L16.5 14.2L14.5 16.2L7.8 9.5L5.8 11L3.5 7.8Z" fill="#231308"/></svg></span>`;
 
@@ -18,13 +19,17 @@ export function describeWeightZone(speed) {
   return closest;
 }
 
-/** Controller binding the wooden club scoreboard, gauge, sweep indicators & end caliper card. */
+/** Controller binding the wooden club scoreboard, stopwatch, leader-line calipers & Bonspiel UI. */
 export class ScoreboardHUD {
   constructor() {
     this.elEndBadge = document.getElementById('hud-end-badge');
     this.elRinkBtn = document.getElementById('btn-rink');
     this.elFgzBadge = document.getElementById('hud-fgz-badge');
+    this.elHogBadge = document.getElementById('hud-hog-badge');
     this.elCaliperTags = document.getElementById('caliper-tags-layer');
+    this.elCaliperSvg = document.getElementById('caliper-leaders-svg');
+    this.elSweepCallout = document.getElementById('sweep-bend-pill');
+    this.elControlDeck = document.getElementById('control-deck');
     this.elCalledPanel = document.getElementById('called-shots-panel');
     this.elCalledBtns = Array.from(document.querySelectorAll('#called-shots button'));
     this.elEndHeaders = document.getElementById('board-end-headers');
@@ -71,19 +76,37 @@ export class ScoreboardHUD {
     this.toastTimer = 0;
   }
 
-  /** Synchronize the wooden hanging-card scoreboard and bottom deck with the live CurlingWorld. */
-  render(world, controlState, scene) {
-    // 1. End, Rink Ice Profile & Free Guard Zone badges
-    this.elEndBadge.textContent = `END ${world.end} / ${world.totalEnds}`;
+  /** Synchronize the wooden hanging-card scoreboard, stopwatch, sweep callout & end calipers. */
+  render(world, controlState, scene, cup = null) {
+    // 1. End, Rink Ice Profile, Free Guard Zone & Hog-to-Hog Stopwatch badges
+    if (world.challenge) {
+      this.elEndBadge.textContent = `CHALLENGE · ${world.challenge.name.toUpperCase()}`;
+    } else if (cup && cup.active) {
+      this.elEndBadge.textContent = `BONSPIEL R${cup.stageIndex + 1} · END ${world.end}/${world.totalEnds}`;
+    } else {
+      this.elEndBadge.textContent = `END ${world.end} / ${world.totalEnds}`;
+    }
+
     if (this.elRinkBtn && world.rink) {
       this.elRinkBtn.textContent = `${world.rink.name.toUpperCase()} · ${world.rink.iceBadge}`;
     }
+
     const fgzRemaining = Math.max(0, world.preset.fgzStones - world.deliveredInEnd);
-    if (fgzRemaining > 0 && world.phase !== 'end_summary' && world.phase !== 'match_over') {
-      this.elFgzBadge.textContent = `FGZ · ${fgzRemaining} LEFT`;
+    if (fgzRemaining > 0 && !world.challenge && world.phase !== 'end_summary' && world.phase !== 'match_over') {
+      this.elFgzBadge.textContent = `FGZ ${fgzRemaining}`;
       this.elFgzBadge.classList.remove('hidden');
     } else {
       this.elFgzBadge.classList.add('hidden');
+    }
+
+    if (this.elHogBadge) {
+      const split = world.hogSplitSec ?? world.lastHogSplitSec;
+      if (split !== null && split !== undefined) {
+        this.elHogBadge.textContent = `HOG ${split.toFixed(1)}s`;
+        this.elHogBadge.classList.remove('hidden');
+      } else {
+        this.elHogBadge.classList.add('hidden');
+      }
     }
 
     // 2. End-by-end hanging flip cards
@@ -138,95 +161,151 @@ export class ScoreboardHUD {
     this.elPipBtn.classList.toggle('active', scene.housePipEnabled);
     this.syncPipOverlay(scene);
 
-    // 7. Bottom Deck: Delivery Weight vs Live Sweeping Glaze readout
-    this.elTurnOut.classList.toggle('active', controlState.spinDir < 0);
-    this.elTurnIn.classList.toggle('active', controlState.spinDir > 0);
+    // 7. Auto-hide bottom delivery deck cleanly during End Measurement / Match Over!
+    const hideDeck = world.phase === 'end_summary' || world.phase === 'match_over';
+    this.elControlDeck.classList.toggle('hidden', hideDeck);
 
-    if (world.phase === 'sliding') {
-      this.elDeliveryPanel.classList.add('hidden');
-      this.elCalledPanel?.classList.add('hidden');
-      this.elSweepPanel.classList.remove('hidden');
+    if (!hideDeck) {
+      this.elTurnOut.classList.toggle('active', controlState.spinDir < 0);
+      this.elTurnIn.classList.toggle('active', controlState.spinDir > 0);
 
-      const active = world.activeStone;
-      const glaze = active ? Math.round((active.lastGlaze || 0) * 100) : 0;
-      const dragCut = Math.round(glaze * PHYSICS.glazeDragReduction);
-      const curlCut = Math.round(glaze * PHYSICS.glazeCurlReduction);
-      this.elGlazeReadout.textContent = `GLAZE ${glaze}% · DRAG -${dragCut}% · CURL -${curlCut}%`;
-      this.elSweepMeterFill.style.width = `${Math.max(4, glaze)}%`;
+      if (world.phase === 'sliding') {
+        this.elDeliveryPanel.classList.add('hidden');
+        this.elCalledPanel?.classList.add('hidden');
+        this.elSweepPanel.classList.remove('hidden');
 
-      const sw = world.sweepState;
-      this.elKeyLeft.classList.toggle('lit', sw.active && sw.mode === 'left');
-      this.elKeyBoth.classList.toggle('lit', sw.active && sw.mode === 'both');
-      this.elKeyRight.classList.toggle('lit', sw.active && sw.mode === 'right');
+        const active = world.activeStone;
+        const glaze = active ? Math.round((active.lastGlaze || 0) * 100) : 0;
+        const dragCut = Math.round(glaze * PHYSICS.glazeDragReduction);
+        const curlCut = Math.round(glaze * PHYSICS.glazeCurlReduction);
+        this.elGlazeReadout.textContent = `GLAZE ${glaze}% · DRAG -${dragCut}% · CURL -${curlCut}%`;
+        this.elSweepMeterFill.style.width = `${Math.max(4, glaze)}%`;
 
-      const teamName = TEAMS[world.currentTeam].short;
-      this.elTurnBanner.textContent = sw.active ? `${teamName} SWEEPING HARD!` : `${teamName} STONE IN PLAY`;
-      this.elControlHint.textContent = world.isHumanTurn()
-        ? 'Hold SPACE / Click to melt ice & carry · A / D edge sweep'
-        : 'Skip AI reading line and sweeping ice...';
-    } else {
-      this.elDeliveryPanel.classList.remove('hidden');
-      this.elCalledPanel?.classList.remove('hidden');
-      this.elSweepPanel.classList.add('hidden');
-      if (this.elCalledBtns) {
-        this.elCalledBtns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-call') === controlState.calledShot));
-      }
+        const sw = world.sweepState;
+        this.elKeyLeft.classList.toggle('lit', sw.active && sw.mode === 'left');
+        this.elKeyBoth.classList.toggle('lit', sw.active && sw.mode === 'both');
+        this.elKeyRight.classList.toggle('lit', sw.active && sw.mode === 'right');
 
-      const pct = Math.max(0, Math.min(1, (controlState.speed - PHYSICS.minLaunchSpeed) / (PHYSICS.maxLaunchSpeed - PHYSICS.minLaunchSpeed)));
-      const zone = describeWeightZone(controlState.speed);
-      this.elWeightFill.style.width = `${(pct * 100).toFixed(1)}%`;
-      this.elWeightNeedle.style.left = `${(pct * 100).toFixed(1)}%`;
-      this.elGaugeReadout.textContent = `${zone.label.toUpperCase()} · ${controlState.speed.toFixed(2)} m/s`;
+        const teamName = TEAMS[world.currentTeam].short;
+        this.elTurnBanner.textContent = sw.active ? `${teamName} SWEEPING HARD!` : `${teamName} STONE IN PLAY`;
+        this.elControlHint.textContent = world.isHumanTurn()
+          ? 'Hold SPACE / Click to melt ice & carry · A / D edge sweep'
+          : `${world.rivalSkip ? world.rivalSkip.name : 'Skip AI'} reading line & sweeping...`;
+      } else {
+        this.elDeliveryPanel.classList.remove('hidden');
+        this.elCalledPanel?.classList.remove('hidden');
+        this.elSweepPanel.classList.add('hidden');
+        if (this.elCalledBtns) {
+          this.elCalledBtns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-call') === controlState.calledShot));
+        }
 
-      const teamName = TEAMS[world.currentTeam].short;
-      if (world.phase === 'aiming') {
+        const pct = Math.max(0, Math.min(1, (controlState.speed - PHYSICS.minLaunchSpeed) / (PHYSICS.maxLaunchSpeed - PHYSICS.minLaunchSpeed)));
+        const zone = describeWeightZone(controlState.speed);
+        this.elWeightFill.style.width = `${(pct * 100).toFixed(1)}%`;
+        this.elWeightNeedle.style.left = `${(pct * 100).toFixed(1)}%`;
+        this.elGaugeReadout.textContent = `${zone.label.toUpperCase()} · ${controlState.speed.toFixed(2)} m/s`;
+
+        const teamName = TEAMS[world.currentTeam].short;
         this.elTurnBanner.textContent = world.isHumanTurn()
           ? `${teamName} TO DELIVER`
-          : `${teamName} SKIP THINKING...`;
+          : `${world.rivalSkip ? world.rivalSkip.name.toUpperCase() : teamName} READING ICE...`;
         this.elControlHint.textContent = controlState.charging
           ? 'Release to deliver stone · Sweep once across hog line!'
-          : 'Move mouse to aim · Scroll or hold Click/Space for weight · Q/E spin';
-      } else if (world.phase === 'end_summary') {
-        this.elTurnBanner.textContent = `END ${world.end} COMPLETE`;
-        this.elControlHint.textContent = 'Review button calipers and proceed to next end';
-      } else {
-        this.elTurnBanner.textContent = 'MATCH COMPLETE';
-        this.elControlHint.textContent = 'Start a fresh match anytime with NEW (R)';
+          : 'Move mouse to aim · Scroll or hold Click/Space · Q/E spin · 1–4 call';
       }
     }
 
-    // 8. End-of-End Measurement Modal & Floating In-World 3D Brass Caliper Badges
-    this.renderEndModal(world);
+    // 8. Floating Sweep-Bend Callout Pill during Aiming (proves sweeping bends line at a glance!)
+    this.renderSweepCallout(world, scene);
+
+    // 9. End-of-End Measurement Modal & Non-Occluding Offset Brass Leader-Line Caliper Badges
+    this.renderEndModal(world, cup);
     this.renderFloatingCaliperTags(world, scene);
   }
 
-  /** Project top 3 measured stones to viewport pixels and render floating brass distance tags. */
-  renderFloatingCaliperTags(world, scene) {
-    if (!this.elCaliperTags) return;
-    if ((world.phase !== 'end_summary' && world.phase !== 'match_over') || !world.endSummary?.ranked?.length) {
-      this.elCaliperTags.innerHTML = '';
+  renderSweepCallout(world, scene) {
+    if (!this.elSweepCallout) return;
+    if (world.phase !== 'aiming' || !scene.lastSweepCallout) {
+      this.elSweepCallout.classList.add('hidden');
       return;
     }
+    const c = scene.lastSweepCallout;
+    const p = scene.projectWorldToScreen(c.x, c.y, c.z);
+    if (!p.visible) {
+      this.elSweepCallout.classList.add('hidden');
+      return;
+    }
+    this.elSweepCallout.textContent = `SWEEP LINE · +${c.deltaCm} cm CARRY`;
+    this.elSweepCallout.style.left = `${Math.max(260, Math.min(window.innerWidth - 150, p.x)).toFixed(1)}px`;
+    this.elSweepCallout.style.top = `${Math.max(118, Math.min(window.innerHeight - 135, p.y - 36)).toFixed(1)}px`;
+    this.elSweepCallout.classList.remove('hidden');
+  }
+
+  /**
+   * Project top 3 measured stones to viewport pixels, push each badge radially outward into
+   * open ice outside the granite cluster, and draw crisp golden SVG leader lines to stone centers
+   * so ZERO badges ever overlap or obscure a stone!
+   */
+  renderFloatingCaliperTags(world, scene) {
+    if (!this.elCaliperTags || !this.elCaliperSvg) return;
+    if ((world.phase !== 'end_summary' && world.phase !== 'match_over') || !world.endSummary?.ranked?.length) {
+      this.elCaliperTags.innerHTML = '';
+      this.elCaliperSvg.innerHTML = '';
+      return;
+    }
+
+    const teeScreen = scene.projectWorldToScreen(SHEET.teeX, 0.08, SHEET.teeZ);
     const top = world.endSummary.ranked.slice(0, 3);
     const placed = [];
     let html = '';
+    let svg = '';
+
     top.forEach((entry, idx) => {
-      const p = scene.projectWorldToScreen(entry.stone.x, 0.24, entry.stone.z);
+      const p = scene.projectWorldToScreen(entry.stone.x, 0.14, entry.stone.z);
       if (!p.visible) return;
-      let tx = p.x;
-      let ty = p.y;
-      // Nudge vertically if two stone tags sit within 26px of each other
+
+      // Compute outward radial unit vector from house button to stone so tag sits cleanly outside the cluster
+      let dx = p.x - teeScreen.x;
+      let dy = p.y - teeScreen.y;
+      const distPx = Math.hypot(dx, dy);
+      if (distPx < 14) {
+        // Stone sits almost dead-center on button: fan cleanly toward upper-right
+        const fallbackAng = -0.65 + idx * 1.15;
+        dx = Math.cos(fallbackAng);
+        dy = Math.sin(fallbackAng);
+      } else {
+        dx /= distPx;
+        dy /= distPx;
+      }
+
+      const offsetDist = 78 + idx * 10;
+      let tx = p.x + dx * offsetDist;
+      let ty = p.y + dy * offsetDist;
+
+      // Keep badges cleanly inside right-side viewport & clear of scoreboard
+      tx = Math.max(410, Math.min(window.innerWidth - 95, tx));
+      ty = Math.max(122, Math.min(window.innerHeight - 62, ty));
+
+      // De-conflict against previously placed badges
       for (const prev of placed) {
-        if (Math.abs(tx - prev.x) < 76 && Math.abs(ty - prev.y) < 26) {
-          ty = prev.y + (ty >= prev.y ? 28 : -28);
+        if (Math.abs(tx - prev.x) < 104 && Math.abs(ty - prev.y) < 34) {
+          ty = prev.y + (ty >= prev.y ? 38 : -38);
+          ty = Math.max(122, Math.min(window.innerHeight - 48, ty));
         }
       }
       placed.push({ x: tx, y: ty });
+
       const isScoring = idx < world.endSummary.points;
       const cm = Math.round(entry.dist * 100);
       const label = isScoring ? `#${idx + 1} · ${cm} cm ★` : `#${idx + 1} · ${cm} cm`;
+      const strokeCol = isScoring ? '#f6d47a' : '#7dc4eb';
+
+      svg += `<line x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${strokeCol}" stroke-width="2" stroke-dasharray="4 3" opacity="0.92"/>`;
+      svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.6" fill="${strokeCol}" stroke="#1c120a" stroke-width="1.2"/>`;
       html += `<div class="caliper-tag ${isScoring ? 'scoring' : 'rival'}" style="left:${tx.toFixed(1)}px;top:${ty.toFixed(1)}px">${label}</div>`;
     });
+
+    this.elCaliperSvg.innerHTML = svg;
     this.elCaliperTags.innerHTML = html;
   }
 
@@ -246,13 +325,13 @@ export class ScoreboardHUD {
     }
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const pipSize = Math.round(Math.min(w, h) * 0.235);
+    const pipSize = Math.round(Math.min(w, h) * 0.225);
     this.elPipFrame.style.width = `${pipSize + 4}px`;
     this.elPipFrame.style.height = `${pipSize + 24}px`;
     this.elPipFrame.classList.remove('hidden');
   }
 
-  renderEndModal(world) {
+  renderEndModal(world, cup = null) {
     if (world.phase !== 'end_summary' && world.phase !== 'match_over') {
       this.elEndCard.classList.add('hidden');
       return;
@@ -260,14 +339,23 @@ export class ScoreboardHUD {
     const sum = world.endSummary;
     this.elEndCard.classList.remove('hidden');
 
-    if (world.phase === 'match_over') {
+    if (world.challenge && world.challengeResult) {
+      const res = world.challengeResult;
+      this.elEndEyebrow.textContent = `TACTICAL CHALLENGE · ${world.challenge.name.toUpperCase()}`;
+      this.elEndTitle.textContent = res.title;
+      this.elEndSub.textContent = res.detail;
+      this.elNextEndBtn.textContent = res.passed ? 'NEXT CHALLENGE →' : 'RETRY CHALLENGE ↺';
+    } else if (world.phase === 'match_over') {
       const winner = TEAMS[world.matchWinner];
-      this.elEndEyebrow.textContent = `FINAL RESULT · ${world.end} ENDS`;
+      const isCup = cup && cup.active;
+      this.elEndEyebrow.textContent = isCup ? `BONSPIEL STAGE ${cup.stageIndex + 1} COMPLETE` : `FINAL RESULT · ${world.end} ENDS`;
       this.elEndTitle.textContent = `${winner.name} Wins ${world.scores.crimson}–${world.scores.ochre}`;
       this.elEndSub.textContent = sum && sum.team
         ? `End ${sum.end}: ${TEAMS[sum.team].name} scored ${sum.points}${sum.isSteal ? ' (Steal!)' : ''}`
         : `End ${world.end}: Blank End`;
-      this.elNextEndBtn.textContent = 'PLAY NEW MATCH';
+      this.elNextEndBtn.textContent = isCup && world.matchWinner === 'crimson' && cup.stageIndex < 2
+        ? 'ADVANCE TO NEXT VENUE →'
+        : 'PLAY NEW MATCH';
     } else {
       this.elEndEyebrow.textContent = `END ${sum.end} CALIPER MEASUREMENT`;
       if (sum.team) {
@@ -280,7 +368,6 @@ export class ScoreboardHUD {
       this.elNextEndBtn.textContent = world.end >= world.totalEnds ? 'PLAY EXTRA END →' : `START END ${world.end + 1} →`;
     }
 
-    // List top 4 closest stones with exact caliper distance to button center
     if (sum && sum.ranked.length > 0) {
       let rows = '';
       const top = sum.ranked.slice(0, 4);

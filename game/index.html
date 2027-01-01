@@ -3,14 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fjord &amp; Granite — 3D Nordic Club Curling</title>
+  <title>Fjord &amp; Granite — Nordic 3D Curling Bonspiel</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <canvas id="rink-canvas" aria-label="Fjord & Granite 3D Curling Sheet"></canvas>
 
-  <!-- Floating In-World 3D Brass Caliper Distance Tags (End Summary) -->
+  <!-- Non-Occluding SVG Brass Caliper Leader Lines + Offset Distance Badges -->
+  <svg id="caliper-leaders-svg" aria-hidden="true"></svg>
   <div id="caliper-tags-layer" aria-hidden="true"></div>
+
+  <!-- Floating Sweep-Bend Carry Pill during Delivery Aiming -->
+  <div id="sweep-bend-pill" class="sweep-bend-pill hidden" aria-hidden="true">SWEEP LINE · +46 cm CARRY</div>
 
   <!-- Top Nordic Cedar & Brass Hanging Flip-Card Scoreboard -->
   <header id="scoreboard-bar" class="cedar-panel">
@@ -28,7 +32,8 @@
         <div class="brand-meta">
           <span id="hud-end-badge" class="brass-pill">END 1 / 4</span>
           <button id="btn-rink" class="rink-pill" title="Cycle Nordic Rink & Ice Physics (V)">FJORD CEDAR · BALANCED</button>
-          <span id="hud-fgz-badge" class="frost-pill">FGZ</span>
+          <span id="hud-fgz-badge" class="frost-pill">FGZ 4</span>
+          <span id="hud-hog-badge" class="hog-pill hidden">HOG 13.6s</span>
         </div>
       </div>
     </div>
@@ -60,10 +65,10 @@
     <div class="board-actions">
       <div id="hud-shot-rock" class="shot-rock-badge">HOUSE OPEN</div>
       <div class="icon-btn-group">
-        <button id="btn-camera" class="cedar-btn" title="Switch Camera (C)">CAM: OVERHEAD</button>
+        <button id="btn-camera" class="cedar-btn" title="Switch Camera (C)">CAM: OVERHEAD 3D</button>
         <button id="btn-pip" class="cedar-btn" title="Toggle House Zoom Inset (Z)">ZOOM</button>
         <button id="btn-mute" class="cedar-btn" title="Toggle Sound (M)">SFX</button>
-        <button id="btn-restart" class="cedar-btn" title="New Match (R)">NEW</button>
+        <button id="btn-restart" class="cedar-btn" title="Match Menu / Bonspiel (R)">MENU</button>
       </div>
     </div>
   </header>
@@ -74,7 +79,7 @@
 
   <div id="rink-toast" class="hidden" role="status" aria-live="polite"></div>
 
-  <!-- Bottom Floating Cedar & Glass Delivery / Sweeping Deck -->
+  <!-- Bottom Floating Cedar & Glass Delivery / Sweeping Deck (Auto-hidden in End Summary) -->
   <footer id="control-deck" class="cedar-panel">
     <div class="deck-section turn-controls">
       <span class="deck-label">CURL TURN</span>
@@ -96,7 +101,7 @@
 
     <div class="deck-section gauge-section" id="delivery-gauge-panel">
       <div class="gauge-top">
-        <span class="deck-label">WEIGHT · <span class="legend-nat">● CURL</span> <span class="legend-swp">● SWEPT LINE</span></span>
+        <span class="deck-label">WEIGHT · <span class="legend-nat">━ CURL</span> <span class="legend-swp">━ SWEPT LINE</span></span>
         <span class="gauge-readout" id="gauge-readout">BUTTON · 3.80 m/s</span>
       </div>
       <div class="weight-bar-wrap" id="weight-bar-wrap">
@@ -136,11 +141,11 @@
     <div class="modal-actions"><button id="btn-next-end" class="brass-cta">NEXT END →</button></div>
   </aside>
 
-  <!-- Title / Match Setup Overlay -->
+  <!-- Title / Match, Bonspiel Cup & Tactical Challenge Setup Overlay -->
   <section id="title-overlay" class="title-overlay hidden">
     <div class="title-card cedar-panel">
       <div class="title-crest">
-        <svg viewBox="0 0 64 64" width="48" height="48" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="46" height="46" aria-hidden="true">
           <circle cx="32" cy="32" r="29" fill="#172838" stroke="#d4a85a" stroke-width="2.2"/>
           <polygon points="32,6 36,24 32,32 28,24" fill="#edf4fa"/>
           <polygon points="32,58 36,40 32,32 28,40" fill="#edf4fa"/>
@@ -150,41 +155,72 @@
         </svg>
       </div>
       <h1>FJORD &amp; GRANITE</h1>
-      <p class="title-tagline">3D PBR Nordic Club Curling · Living Swept Ice &amp; Tactical Curl</p>
+      <p class="title-tagline">Nordic 3D Curling Bonspiel · Articulated Crew, Aurora Ice &amp; Skip AI</p>
+
       <div class="setup-grid">
         <div class="setup-group">
-          <label>NORDIC RINK &amp; ICE PROFILE</label>
-          <div class="seg-buttons" id="setup-rink">
-            <button data-rink="fjord" class="seg-btn active">Fjord Cedar</button>
-            <button data-rink="svalbard" class="seg-btn">Svalbard Curl</button>
-            <button data-rink="oslo" class="seg-btn">Oslo Fast</button>
+          <label>PLAY MODE</label>
+          <div class="seg-buttons" id="setup-format">
+            <button data-format="quick" class="seg-btn active">Quick Match</button>
+            <button data-format="bonspiel" class="seg-btn">Bonspiel Cup</button>
+            <button data-format="challenge" class="seg-btn">6 Challenges</button>
           </div>
         </div>
-        <div class="setup-group">
-          <label>OPPONENT</label>
-          <div class="seg-buttons" id="setup-mode">
-            <button data-mode="ai" class="seg-btn active">vs Skip AI</button>
-            <button data-mode="local2p" class="seg-btn">Local 2P</button>
+
+        <div id="setup-quick-block" class="setup-subgrid">
+          <div class="setup-group">
+            <label>NORDIC VENUE &amp; ICE</label>
+            <div class="seg-buttons" id="setup-rink">
+              <button data-rink="fjord" class="seg-btn active">Fjord Cedar</button>
+              <button data-rink="oslo" class="seg-btn">Oslo Fast</button>
+              <button data-rink="svalbard" class="seg-btn">Svalbard Aurora</button>
+            </div>
+          </div>
+          <div class="setup-group">
+            <label>OPPONENT</label>
+            <div class="seg-buttons" id="setup-mode">
+              <button data-mode="ai" class="seg-btn active">vs Skip AI</button>
+              <button data-mode="local2p" class="seg-btn">Local 2P</button>
+            </div>
+          </div>
+          <div class="setup-group" id="setup-ai-wrap">
+            <label>SKIP AI TIER</label>
+            <div class="seg-buttons" id="setup-diff">
+              <button data-diff="club" class="seg-btn">Club</button>
+              <button data-diff="skip" class="seg-btn active">Skip</button>
+              <button data-diff="master" class="seg-btn">Master</button>
+            </div>
+          </div>
+          <div class="setup-group">
+            <label>MATCH FORMAT</label>
+            <div class="seg-buttons" id="setup-preset">
+              <button data-preset="club" class="seg-btn active">4 Ends · 6 Stones</button>
+              <button data-preset="championship" class="seg-btn">8 Ends · 8 Stones</button>
+            </div>
           </div>
         </div>
-        <div class="setup-group" id="setup-ai-wrap">
-          <label>SKIP AI TIER</label>
-          <div class="seg-buttons" id="setup-diff">
-            <button data-diff="club" class="seg-btn">Club</button>
-            <button data-diff="skip" class="seg-btn active">Skip</button>
-            <button data-diff="master" class="seg-btn">Master</button>
-          </div>
+
+        <div id="setup-bonspiel-block" class="bonspiel-card hidden">
+          <div class="cup-stage"><strong>Stage 1 · Fjord Cedar Pavilion</strong> — vs Astrid Lind (Precision Draw)</div>
+          <div class="cup-stage"><strong>Stage 2 · Oslo Royal Hall</strong> — vs Henrik Solberg (Power Takeout)</div>
+          <div class="cup-stage"><strong>Grand Final · Svalbard Aurora Tarn</strong> — vs Freja Nordvik (Arctic Master)</div>
         </div>
-        <div class="setup-group">
-          <label>MATCH FORMAT</label>
-          <div class="seg-buttons" id="setup-preset">
-            <button data-preset="club" class="seg-btn active">4 Ends · 6 Stones</button>
-            <button data-preset="championship" class="seg-btn">8 Ends · 8 Stones</button>
+
+        <div id="setup-challenge-block" class="setup-group hidden">
+          <label>SELECT TACTICAL SHOT CHALLENGE</label>
+          <div class="challenge-grid" id="setup-challenge">
+            <button data-challenge="draw_pin" class="seg-btn active">1. Draw the Pin</button>
+            <button data-challenge="freeze_guard" class="seg-btn">2. Freeze Cover</button>
+            <button data-challenge="double_takeout" class="seg-btn">3. Aurora Double</button>
+            <button data-challenge="hit_and_roll" class="seg-btn">4. Hit &amp; Roll</button>
+            <button data-challenge="peel_stick" class="seg-btn">5. Peel Guard</button>
+            <button data-challenge="hammer_win" class="seg-btn">6. Last Hammer</button>
           </div>
         </div>
       </div>
+
       <div class="title-controls-note">
-        Mouse Aim · <strong>1–4</strong> Skip Call · <strong>Q/E</strong> Spin · Hold <strong>Click/Space</strong> Weight · Sweep <strong>Space / A / D</strong>
+        Mouse Aim · <strong>1–4</strong> Skip Call · <strong>Q/E</strong> Spin · Hold <strong>Click/Space</strong> Weight · Sweep <strong>Space / A / D</strong> · <strong>V</strong> Venue · <strong>C</strong> Cam
       </div>
       <button id="btn-start-match" class="brass-cta">STEP ONTO THE ICE</button>
     </div>

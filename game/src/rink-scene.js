@@ -1,8 +1,11 @@
-// Fjord & Granite — Three.js 3D PBR Nordic Pavilion scene with real-time planar ice reflections,
-// HDR Bloom & filmic vignette post-FX, 3 switchable Nordic rinks, dual curl preview & House PiP.
+// Fjord & Granite — Three.js 3D PBR Nordic Curling scene with articulated 3D curlers,
+// pavilion volumetric lanterns & Svalbard GLSL Aurora Tarn, real-time planar ice reflections,
+// dual curved aim ribbons, 3D faceted ice shards, feathered scrape wakes & 4-angle camera rig.
 
 import * as THREE from '../vendor/three.module.min.js';
+import { VenueAtmosphere } from './atmosphere.js';
 import { SHEET, STONE, TEAMS } from './config.js';
+import { CurlingCrewController } from './curlers.js';
 import { PlanarIceReflector } from './ice-reflector.js';
 import { createParallaxIceMaterial } from './ice-shader.js';
 import {
@@ -16,24 +19,24 @@ import {
 import { CinematicPostPipeline } from './post-fx.js';
 import { getRinkPreset } from './rink-presets.js';
 
-/** Asset-free procedural pavilion PMREM radiance environment for crisp granite & brass IBL. */
+/** Asset-free procedural Nordic radiance environment for crisp granite & brass IBL. */
 function buildPavilionEnvironment(renderer) {
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x28211b);
+  envScene.background = new THREE.Color(0x1e252e);
   envScene.add(new THREE.Mesh(
     new THREE.BoxGeometry(28, 12, 18),
-    new THREE.MeshBasicMaterial({ color: 0x3b2a1e, side: THREE.BackSide })
+    new THREE.MeshBasicMaterial({ color: 0x32261e, side: THREE.BackSide })
   ));
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 14), new THREE.MeshBasicMaterial({ color: 0xdcebf5 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 14), new THREE.MeshBasicMaterial({ color: 0xc2d8e8 }));
   floor.rotation.x = -Math.PI * 0.5;
   floor.position.y = -4;
   envScene.add(floor);
 
-  const warmMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.8, 3.0, 2.1) });
-  const coolMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.3, 2.8, 3.5) });
+  const warmMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.05, 1.45) });
+  const coolMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 2.1, 2.8) });
   for (const lx of [-8, -2.5, 3.0, 8.2]) {
-    const lamp = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.9), warmMat);
-    lamp.position.set(lx, 5.4, 0);
+    const lamp = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.85), warmMat);
+    lamp.position.set(lx, 5.6, 0);
     lamp.rotation.x = Math.PI * 0.5;
     envScene.add(lamp);
   }
@@ -45,7 +48,7 @@ function buildPavilionEnvironment(renderer) {
   }
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
-  const envTex = pmrem.fromScene(envScene, 0.035).texture;
+  const envTex = pmrem.fromScene(envScene, 0.045).texture;
   pmrem.dispose();
   return envTex;
 }
@@ -74,63 +77,8 @@ function createStoneGeometries() {
     collarGeo: new THREE.CylinderGeometry(r * 0.56, r * 0.66, h * 0.15, 32),
     boltGeo: new THREE.CylinderGeometry(r * 0.14, r * 0.14, h * 0.06, 16),
     capGeo: new THREE.SphereGeometry(r * 0.145, 12, 12),
-    shadowGeo: new THREE.CircleGeometry(r * 1.16, 28),
+    shadowGeo: new THREE.CircleGeometry(r * 1.18, 28),
   };
-}
-
-/** Symmetric 3D Nordic cedar-and-carbon curling broom for animated twin sweepers. */
-function createBroomMesh(brassMat, cedarMat, sideSign = 1) {
-  const group = new THREE.Group();
-  const padShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.20, 0.38),
-    new THREE.MeshBasicMaterial({ color: 0x0d1b28, transparent: true, opacity: 0.28, depthWrite: false })
-  );
-  padShadow.rotation.x = -Math.PI * 0.5;
-  padShadow.position.y = 0.009;
-  group.add(padShadow);
-
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.044, 0.33),
-    new THREE.MeshStandardMaterial({ color: 0x162433, roughness: 0.52, metalness: 0.16 })
-  );
-  head.position.y = 0.026;
-  head.castShadow = true;
-  group.add(head);
-
-  const trim = new THREE.Mesh(
-    new THREE.BoxGeometry(0.146, 0.018, 0.30),
-    new THREE.MeshStandardMaterial({ color: 0xeab954, roughness: 0.26, metalness: 0.44 })
-  );
-  trim.position.y = 0.052;
-  group.add(trim);
-
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.15, 0.022, 0.075),
-    new THREE.MeshStandardMaterial({ color: 0xb9282c, roughness: 0.30, metalness: 0.10 })
-  );
-  stripe.position.y = 0.054;
-  group.add(stripe);
-
-  const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.09, 12), brassMat);
-  ferrule.position.set(0, 0.095, 0);
-  group.add(ferrule);
-
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 1.16, 12), cedarMat);
-  shaft.position.set(-0.22, 0.46, sideSign * 0.36);
-  shaft.rotation.x = sideSign * 0.56;
-  shaft.rotation.z = 0.36;
-  shaft.castShadow = true;
-  group.add(shaft);
-
-  const grip = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.027, 0.027, 0.24, 12),
-    new THREE.MeshStandardMaterial({ color: 0x1d1612, roughness: 0.8 })
-  );
-  grip.position.set(-0.40, 0.84, sideSign * 0.62);
-  grip.rotation.x = sideSign * 0.56;
-  grip.rotation.z = 0.36;
-  group.add(grip);
-  return group;
 }
 
 function createRadialGlowTexture(innerCss, outerCss) {
@@ -147,6 +95,127 @@ function createRadialGlowTexture(innerCss, outerCss) {
   return new THREE.CanvasTexture(c);
 }
 
+/** Generate crisp dashed translucent curve ribbon texture for amber curl vs cyan swept line. */
+function createAimRibbonTexture(coreHex, edgeHex, dashed = true) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 32;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 32);
+
+  const drawSegment = (x0, w) => {
+    const grad = ctx.createLinearGradient(0, 0, 0, 32);
+    grad.addColorStop(0.0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.18, edgeHex);
+    grad.addColorStop(0.50, coreHex);
+    grad.addColorStop(0.82, edgeHex);
+    grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(x0, 3, w, 26, 6);
+    ctx.fill();
+  };
+
+  if (dashed) {
+    drawSegment(6, 78);
+  } else {
+    drawSegment(0, 128);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Build a smooth ground-hugging curved 3D ribbon BufferGeometry from 2D trajectory points. */
+function buildCurveRibbonGeometry(pts, width, yElev = 0.022, repeatScale = 1.6) {
+  const n = pts.length;
+  if (n < 2) return null;
+  const verts = new Float32Array(n * 2 * 3);
+  const uvs = new Float32Array(n * 2 * 2);
+  const indices = [];
+  let accumDist = 0;
+
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    if (i > 0) accumDist += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(n - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const nx = -tz / len;
+    const nz = tx / len;
+    const taper = 0.65 + 0.35 * Math.sin((i / Math.max(1, n - 1)) * Math.PI);
+    const hw = width * 0.5 * taper;
+
+    const vi = i * 6;
+    verts[vi]     = p.x - nx * hw;
+    verts[vi + 1] = yElev;
+    verts[vi + 2] = p.z - nz * hw;
+    verts[vi + 3] = p.x + nx * hw;
+    verts[vi + 4] = yElev;
+    verts[vi + 5] = p.z + nz * hw;
+
+    const ui = i * 4;
+    const uCoord = accumDist * repeatScale;
+    uvs[ui]     = uCoord;
+    uvs[ui + 1] = 0;
+    uvs[ui + 2] = uCoord;
+    uvs[ui + 3] = 1;
+
+    if (i < n - 1) {
+      const b = i * 2;
+      indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+/** Custom GLSL feathered carved-ice wake shader (soft frost edges, ZERO flat opaque MS-Paint look!). */
+function createFeatheredWakeMaterial(tintHex, opacity) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTint: { value: new THREE.Color(tintHex) },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTint;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        // vUv.x = 0 (tail) -> 1 (stone head); vUv.y = 0..1 across width
+        float crossProfile = max(0.0001, sin(clamp(vUv.y, 0.001, 0.999) * 3.14159265));
+        float core = pow(crossProfile, 3.0);
+        float edgeWave = max(0.0001, sin(clamp(abs(vUv.y - 0.5) * 2.0, 0.001, 0.999) * 3.14159265));
+        float frostEdge = pow(edgeWave, 1.8) * 0.52;
+        float along = smoothstep(0.0, 0.90, vUv.x) * smoothstep(1.0, 0.93, vUv.x);
+        vec3 col = mix(vec3(0.86, 0.95, 1.0), uTint, core * 0.60);
+        float alpha = clamp((core * 0.44 + frostEdge * 0.34) * along * uOpacity, 0.0, 0.85);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
 export class RinkScene {
   constructor(canvas) {
     this.canvas = canvas;
@@ -161,24 +230,23 @@ export class RinkScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1d1612);
-    this.scene.fog = new THREE.FogExp2(0x1d1612, 0.016);
+    this.scene.background = new THREE.Color(0x161b22);
+    this.scene.fog = new THREE.FogExp2(0x161b22, 0.011);
     this.scene.environment = buildPavilionEnvironment(this.renderer);
 
     this.cameraMode = 'overhead';
-    this.camera = new THREE.PerspectiveCamera(34, 16 / 10, 0.1, 80);
-    // Tighter hero overhead framing (~38% larger house & stones, zero empty left void!)
-    this.camPos = new THREE.Vector3(0.55, 11.45, 3.32);
-    this.camLook = new THREE.Vector3(0.65, 0.0, -0.04);
+    this.camera = new THREE.PerspectiveCamera(35, 16 / 10, 0.1, 90);
+    this.camPos = new THREE.Vector3(0.45, 9.55, 5.75);
+    this.camLook = new THREE.Vector3(0.70, 0.05, -0.15);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
 
     this.housePipEnabled = false;
-    this.housePipCamera = new THREE.OrthographicCamera(-2.25, 2.25, 2.25, -2.25, 0.1, 30);
+    this.housePipCamera = new THREE.OrthographicCamera(-2.22, 2.22, 2.22, -2.22, 0.1, 30);
     this.housePipCamera.position.set(SHEET.teeX, 12, 0);
     this.housePipCamera.up.set(0, 0, -1);
     this.housePipCamera.lookAt(SHEET.teeX, 0, 0);
@@ -187,6 +255,7 @@ export class RinkScene {
     this.raycaster = new THREE.Raycaster();
     this.stoneMeshes = new Map();
     this.particles = [];
+    this.shards = [];
     this.shockwaves = [];
     this.recoilLines = [];
     this.caliperGroup = new THREE.Group();
@@ -201,49 +270,54 @@ export class RinkScene {
 
     this.cameraShake = 0;
     this.elapsed = 0;
+    this.lastSweepCallout = null;
+    this.currentPreset = getRinkPreset('fjord');
 
     this.setupLights();
     this.setupRinkArchitecture();
     this.setupStoneAssets();
-    this.setupSweepers();
+    this.setupCrewAndAtmosphere();
     this.setupAimHelpers();
-    this.setupParticleSystem();
-    this.applyRinkTheme(getRinkPreset('fjord'));
+    this.setupParticleAndShardSystems();
+    this.applyRinkTheme(this.currentPreset);
     this.resize();
   }
 
   setupLights() {
-    this.hemiLight = new THREE.HemisphereLight(0xf4f9ff, 0x623d24, 0.80);
+    this.hemiLight = new THREE.HemisphereLight(0xdcebf7, 0x5c3a22, 0.78);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff3de, 1.62);
-    this.keyLight.position.set(-1.8, 14.2, 5.2);
+    this.keyLight = new THREE.DirectionalLight(0xfff1dc, 1.48);
+    this.keyLight.position.set(-2.4, 15.5, 6.2);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(2048, 2048);
     this.keyLight.shadow.camera.near = 2;
-    this.keyLight.shadow.camera.far = 28;
-    this.keyLight.shadow.camera.left = -9.5;
-    this.keyLight.shadow.camera.right = 9.5;
-    this.keyLight.shadow.camera.top = 5.5;
-    this.keyLight.shadow.camera.bottom = -5.5;
+    this.keyLight.shadow.camera.far = 32;
+    this.keyLight.shadow.camera.left = -10.5;
+    this.keyLight.shadow.camera.right = 10.5;
+    this.keyLight.shadow.camera.top = 6.5;
+    this.keyLight.shadow.camera.bottom = -6.5;
     this.keyLight.shadow.bias = -0.0005;
-    this.keyLight.shadow.radius = 2.5;
+    this.keyLight.shadow.radius = 2.6;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xc2e2ff, 0.72);
-    this.rimLight.position.set(6.8, 8.2, -6.5);
+    this.rimLight = new THREE.DirectionalLight(0x8cc9f5, 0.82);
+    this.rimLight.position.set(7.2, 8.8, -7.2);
     this.scene.add(this.rimLight);
 
-    this.houseSpot = new THREE.PointLight(0xffe8c6, 9.2, 15, 1.55);
-    this.houseSpot.position.set(SHEET.teeX, 4.4, 0.0);
+    // High soft overhead house light (placed high at y=7.6 so it illuminates cleanly with ZERO circular glare hotspot!)
+    this.houseSpot = new THREE.PointLight(0xffe4bc, 3.1, 22, 1.35);
+    this.houseSpot.position.set(SHEET.teeX, 7.6, -0.4);
     this.scene.add(this.houseSpot);
   }
 
   setupRinkArchitecture() {
     this.glazeSurface = new LiveGlazeSurface();
     this.cedarTex = createCedarBoardTexture();
+    this.iceAlbedoIndoor = createIceSheetAlbedo('indoor');
+    this.iceAlbedoGlacial = createIceSheetAlbedo('glacial');
     this.iceMaterial = createParallaxIceMaterial({
-      albedoMap: createIceSheetAlbedo(),
+      albedoMap: this.iceAlbedoIndoor,
       pebbleNormalMap: createPebbleNormalMap(),
       glazeTexture: this.glazeSurface.glazeTexture,
       reflectTexture: this.reflector.texture,
@@ -262,17 +336,17 @@ export class RinkScene {
 
     this.trailMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(sheetW, sheetD),
-      new THREE.MeshBasicMaterial({ map: this.glazeSurface.trailTexture, transparent: true, depthWrite: false, opacity: 0.94 })
+      new THREE.MeshBasicMaterial({ map: this.glazeSurface.trailTexture, transparent: true, depthWrite: false, opacity: 0.92 })
     );
     this.trailMesh.rotation.x = -Math.PI * 0.5;
     this.trailMesh.position.set(centerX, 0.003, 0);
     this.scene.add(this.trailMesh);
 
-    this.cedarMat = new THREE.MeshStandardMaterial({ map: this.cedarTex, roughness: 0.56, metalness: 0.04 });
-    this.darkTimberMat = new THREE.MeshStandardMaterial({ color: 0x3b2619, roughness: 0.72, metalness: 0.05 });
-    this.brassMat = new THREE.MeshStandardMaterial({ color: 0xd9ad5e, roughness: 0.22, metalness: 0.88 });
+    this.cedarMat = new THREE.MeshStandardMaterial({ map: this.cedarTex, roughness: 0.58, metalness: 0.04 });
+    this.darkTimberMat = new THREE.MeshStandardMaterial({ color: 0x332116, roughness: 0.74, metalness: 0.05 });
+    this.brassMat = new THREE.MeshStandardMaterial({ color: 0xd9ad5e, roughness: 0.24, metalness: 0.86 });
 
-    const railH = 0.25;
+    const railH = 0.24;
     const railThick = 0.26;
     const longGeo = new THREE.BoxGeometry(sheetW + railThick * 2, railH, railThick);
     const shortGeo = new THREE.BoxGeometry(railThick, railH, sheetD);
@@ -289,7 +363,7 @@ export class RinkScene {
       this.scene.add(m);
     }
 
-    // Brushed brass trim rails, yardage markers & corner brackets
+    // Brushed brass trim strips, yardage studs & corner brackets
     const stripGeo = new THREE.BoxGeometry(sheetW + railThick * 1.4, 0.02, 0.044);
     for (const sz of [-SHEET.halfWidth - railThick * 0.5, SHEET.halfWidth + railThick * 0.5]) {
       const strip = new THREE.Mesh(stripGeo, this.brassMat);
@@ -310,29 +384,8 @@ export class RinkScene {
       }
     }
 
-    // Sculpted Nordic cedar gallery back wall behind far back-board (adds rich depth in 52° House Close-Up!)
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.35, sheetD + 2.6), this.cedarMat);
-    backWall.position.set(SHEET.maxX + 0.78, 0.62, 0);
-    backWall.receiveShadow = true;
-    this.scene.add(backWall);
-
-    const wallCornice = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, sheetD + 2.7), this.brassMat);
-    wallCornice.position.set(SHEET.maxX + 0.76, 1.30, 0);
-    this.scene.add(wallCornice);
-
-    // Warm brass wall sconces mounted on far gallery wall (catch HDR Bloom & reflect in the ice!)
-    const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.52, 0.95) });
-    for (const wz of [-1.6, 0, 1.6]) {
-      const mount = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), this.brassMat);
-      mount.position.set(SHEET.maxX + 0.60, 0.88, wz);
-      this.scene.add(mount);
-      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), bulbMat);
-      glow.position.set(SHEET.maxX + 0.54, 0.88, wz);
-      this.scene.add(glow);
-    }
-
     // Recessed dark-rubber twin curling hacks
-    const hackMat = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.82 });
+    const hackMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.84 });
     for (const hz of [-0.18, 0.18]) {
       const hack = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.22), hackMat);
       hack.position.set(SHEET.hackX - 0.14, 0.025, hz);
@@ -340,36 +393,15 @@ export class RinkScene {
       this.scene.add(hack);
     }
 
-    // Planked Nordic gallery floor deck + warm lantern glow pools
-    this.deckMat = new THREE.MeshStandardMaterial({ map: createGalleryFloorTexture(), roughness: 0.74, metalness: 0.04 });
-    this.deckMesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 24), this.deckMat);
+    // Planked Nordic gallery floor deck (tinted snow-blue in Svalbard mode)
+    this.deckMat = new THREE.MeshStandardMaterial({ map: createGalleryFloorTexture(), roughness: 0.78, metalness: 0.04 });
+    this.deckMesh = new THREE.Mesh(new THREE.PlaneGeometry(40, 28), this.deckMat);
     this.deckMesh.rotation.x = -Math.PI * 0.5;
     this.deckMesh.position.set(centerX, -0.04, 0);
     this.deckMesh.receiveShadow = true;
     this.scene.add(this.deckMesh);
 
-    const poolTex = createRadialGlowTexture('rgba(255, 206, 122, 0.36)', 'rgba(255, 206, 122, 0)');
-    const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false });
-    for (const lx of [-4.2, -0.8, 2.6, 5.8]) {
-      for (const lz of [-3.15, 3.15]) {
-        const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.0), poolMat);
-        pool.rotation.x = -Math.PI * 0.5;
-        pool.position.set(lx, -0.032, lz);
-        this.scene.add(pool);
-
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.44, 10), this.darkTimberMat);
-        post.position.set(lx, 0.18, lz);
-        this.scene.add(post);
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.075, 0.08, 12), this.brassMat);
-        cap.position.set(lx, 0.42, lz);
-        this.scene.add(cap);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), bulbMat);
-        bulb.position.set(lx, 0.47, lz);
-        this.scene.add(bulb);
-      }
-    }
-
-    // Carved wooden club stone racks beside near apron (visible in tighter overhead framing!)
+    // Carved wooden club stone racks beside near apron
     const rackGeo = new THREE.BoxGeometry(2.05, 0.09, 0.46);
     for (const rz of [-2.96, 2.96]) {
       const rack = new THREE.Mesh(rackGeo, this.cedarMat);
@@ -385,24 +417,24 @@ export class RinkScene {
     this.graniteMat = new THREE.MeshStandardMaterial({
       map: graniteTex.map,
       roughnessMap: graniteTex.roughnessMap,
-      roughness: 0.90,
+      roughness: 0.88,
       metalness: 0.08,
-      envMapIntensity: 1.2,
+      envMapIntensity: 1.15,
     });
     this.handleMats = {
       crimson: new THREE.MeshPhysicalMaterial({
-        color: TEAMS.crimson.handleHex, roughness: 0.12, metalness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.06,
+        color: TEAMS.crimson.handleHex, roughness: 0.14, metalness: 0.04, clearcoat: 0.95, clearcoatRoughness: 0.08,
       }),
       ochre: new THREE.MeshPhysicalMaterial({
-        color: TEAMS.ochre.handleHex, roughness: 0.12, metalness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.06,
+        color: TEAMS.ochre.handleHex, roughness: 0.14, metalness: 0.04, clearcoat: 0.95, clearcoatRoughness: 0.08,
       }),
     };
-    const shadowTex = createRadialGlowTexture('rgba(14, 26, 40, 0.46)', 'rgba(14, 26, 40, 0)');
+    const shadowTex = createRadialGlowTexture('rgba(10, 20, 32, 0.48)', 'rgba(10, 20, 32, 0)');
     this.shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
 
     this.shotRockHalo = new THREE.Mesh(
-      new THREE.RingGeometry(STONE.radius * 1.18, STONE.radius * 1.50, 36),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.12, 0.45), transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.RingGeometry(STONE.radius * 1.18, STONE.radius * 1.48, 36),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.35, 1.08, 0.42), transparent: true, opacity: 0.86, side: THREE.DoubleSide, depthWrite: false })
     );
     this.shotRockHalo.rotation.x = -Math.PI * 0.5;
     this.shotRockHalo.position.y = 0.008;
@@ -425,7 +457,7 @@ export class RinkScene {
     }
   }
 
-  /** Construct an individual 3D LatheGeometry granite curling stone with glossy handle & bolt. */
+  /** Construct an individual 3D LatheGeometry granite curling stone with glossy handle & brass bolt. */
   createGraniteStoneMesh(team) {
     const root = new THREE.Group();
     const shadow = new THREE.Mesh(this.stoneGeos.shadowGeo, this.shadowMat);
@@ -458,59 +490,46 @@ export class RinkScene {
     return root;
   }
 
-  setupSweepers() {
-    this.sweeperGroup = new THREE.Group();
-    this.leftBroom = createBroomMesh(this.brassMat, this.cedarMat, -1);
-    this.rightBroom = createBroomMesh(this.brassMat, this.cedarMat, 1);
-    this.sweeperGroup.add(this.leftBroom, this.rightBroom);
-    this.sweeperGroup.visible = false;
-    this.scene.add(this.sweeperGroup);
+  setupCrewAndAtmosphere() {
+    this.atmosphere = new VenueAtmosphere(this.scene, this.cedarMat, this.darkTimberMat, this.brassMat);
+    this.crew = new CurlingCrewController(this.scene, this.brassMat, this.cedarMat);
   }
 
-  /** Build dual high-contrast 3D beaded aiming arcs (amber natural curl + vivid cyan swept line). */
+  /** Build sleek dual curved 3D ice-ribbon trajectory guides (amber curl vs frost-cyan swept branch). */
   setupAimHelpers() {
     this.aimGroup = new THREE.Group();
-    this.aimDotCount = 38;
-    const buildBeadTrack = (rimCol, fillCol, rOuter) => {
-      const dots = [];
-      const rimGeo = new THREE.CircleGeometry(rOuter * 1.24, 14);
-      rimGeo.rotateX(-Math.PI * 0.5);
-      const rimMat = new THREE.MeshBasicMaterial({ color: rimCol, transparent: true, opacity: 0.78, depthWrite: false });
-      const oGeo = new THREE.CircleGeometry(rOuter, 14);
-      oGeo.rotateX(-Math.PI * 0.5);
-      const oMat = new THREE.MeshBasicMaterial({ color: fillCol, transparent: true, opacity: 0.96, depthWrite: false });
-      for (let i = 0; i < this.aimDotCount; i++) {
-        const g = new THREE.Group();
-        g.add(new THREE.Mesh(rimGeo, rimMat));
-        const fill = new THREE.Mesh(oGeo, oMat);
-        fill.position.y = 0.002;
-        g.add(fill);
-        g.visible = false;
-        this.aimGroup.add(g);
-        dots.push(g);
-      }
-      return dots;
-    };
 
-    // Track 1: High-contrast amber-gold natural curl arc over dark espresso rim
-    this.naturalDots = buildBeadTrack(0x2e1b0d, 0xf2b530, 0.054);
-    // Track 2: High-contrast vivid glacial cyan swept extension branch over deep navy rim
-    this.sweptDots = buildBeadTrack(0x0c2d42, 0x1ebce8, 0.048);
+    this.naturalRibbonMat = new THREE.MeshBasicMaterial({
+      map: createAimRibbonTexture('rgba(255, 206, 86, 0.96)', 'rgba(84, 48, 12, 0.82)', true),
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.sweptRibbonMat = new THREE.MeshBasicMaterial({
+      map: createAimRibbonTexture('rgba(88, 224, 255, 0.95)', 'rgba(14, 62, 92, 0.78)', false),
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    this.naturalRibbonMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.naturalRibbonMat);
+    this.sweptRibbonMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.sweptRibbonMat);
+    this.aimGroup.add(this.naturalRibbonMesh, this.sweptRibbonMesh);
 
     this.aimReticle = new THREE.Mesh(
-      new THREE.RingGeometry(STONE.radius * 0.92, STONE.radius * 1.24, 36),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.02, 0.42), transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.RingGeometry(STONE.radius * 0.94, STONE.radius * 1.24, 36),
+      new THREE.MeshBasicMaterial({ color: 0xf4be48, transparent: true, opacity: 0.94, side: THREE.DoubleSide, depthWrite: false })
     );
     this.aimReticle.rotation.x = -Math.PI * 0.5;
-    this.aimReticle.position.y = 0.02;
+    this.aimReticle.position.y = 0.024;
     this.aimGroup.add(this.aimReticle);
 
     this.sweptReticle = new THREE.Mesh(
-      new THREE.RingGeometry(STONE.radius * 0.84, STONE.radius * 1.12, 36),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.42, 1.22, 1.5), transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.RingGeometry(STONE.radius * 0.88, STONE.radius * 1.16, 36),
+      new THREE.MeshBasicMaterial({ color: 0x52daf8, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
     );
     this.sweptReticle.rotation.x = -Math.PI * 0.5;
-    this.sweptReticle.position.y = 0.019;
+    this.sweptReticle.position.y = 0.023;
     this.aimGroup.add(this.sweptReticle);
 
     this.hackGhost = this.createGraniteStoneMesh('crimson');
@@ -518,8 +537,8 @@ export class RinkScene {
     this.aimGroup.add(this.hackGhost);
 
     this.spinIndicator = new THREE.Mesh(
-      new THREE.RingGeometry(STONE.radius * 1.32, STONE.radius * 1.56, 28, 1, 0, Math.PI * 1.35),
-      new THREE.MeshBasicMaterial({ color: 0x4cc4ec, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.RingGeometry(STONE.radius * 1.34, STONE.radius * 1.56, 28, 1, 0, Math.PI * 1.35),
+      new THREE.MeshBasicMaterial({ color: 0x52d2f4, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
     );
     this.spinIndicator.rotation.x = -Math.PI * 0.5;
     this.spinIndicator.position.set(SHEET.releaseX, 0.018, 0);
@@ -529,32 +548,64 @@ export class RinkScene {
     this.scene.add(this.aimGroup);
   }
 
-  setupParticleSystem() {
+  /** Build fine frost powder Points + InstancedMesh of 3D faceted crystalline ice shards for impacts. */
+  setupParticleAndShardSystems() {
     this.maxParticles = 280;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.maxParticles * 3), 3));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.maxParticles * 3), 3));
     const mat = new THREE.PointsMaterial({
-      size: 0.105,
-      map: createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(200,242,255,0)'),
+      size: 0.088,
+      map: createRadialGlowTexture('rgba(245,252,255,0.95)', 'rgba(180,235,255,0)'),
       vertexColors: true,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.88,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     this.particlePoints = new THREE.Points(geo, mat);
     this.particlePoints.frustumCulled = false;
     this.scene.add(this.particlePoints);
+
+    // 3D faceted diamond-like crystalline ice shards flying off granite collisions (delicate crisp chips!)
+    this.maxShards = 96;
+    const shardGeo = new THREE.OctahedronGeometry(0.021, 0);
+    const shardMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe6f8ff,
+      emissive: 0x52bce8,
+      emissiveIntensity: 0.58,
+      roughness: 0.06,
+      metalness: 0.08,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.90,
+    });
+    this.shardMesh = new THREE.InstancedMesh(shardGeo, shardMat, this.maxShards);
+    this.shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.shardMesh.frustumCulled = false;
+    this.shardDummy = new THREE.Object3D();
+    for (let i = 0; i < this.maxShards; i++) {
+      this.shardDummy.position.set(0, -30, 0);
+      this.shardDummy.scale.setScalar(0.001);
+      this.shardDummy.updateMatrix();
+      this.shardMesh.setMatrixAt(i, this.shardDummy.matrix);
+    }
+    this.shardMesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(this.shardMesh);
   }
 
-  /** Apply visual lighting, fog, reflection strength & timber tint for one of the 3 Nordic rinks. */
+  /** Apply visual lighting, glacial vs indoor ice albedo, atmosphere & bloom mood for a Nordic rink. */
   applyRinkTheme(preset) {
     if (!preset) return;
+    this.currentPreset = preset;
+    const isGlacial = preset.iceTheme === 'glacial';
+
     this.scene.background.setHex(preset.bgHex);
     this.scene.fog.color.setHex(preset.fogHex);
+    this.scene.fog.density = preset.fogDensity || 0.011;
     this.cedarMat.color.setHex(preset.railTint);
     this.deckMat.color.setHex(preset.deckTint);
+
     this.keyLight.color.setHex(preset.keyColor);
     this.keyLight.intensity = preset.keyIntensity;
     this.rimLight.color.setHex(preset.rimColor);
@@ -563,41 +614,80 @@ export class RinkScene {
     this.houseSpot.intensity = preset.spotIntensity;
     this.hemiLight.color.setHex(preset.hemiSky);
     this.hemiLight.groundColor.setHex(preset.hemiGround);
+
+    this.iceMaterial.map = isGlacial ? this.iceAlbedoGlacial : this.iceAlbedoIndoor;
+    this.iceMaterial.needsUpdate = true;
+    this.glazeSurface.setGlacialTheme(isGlacial);
+    this.atmosphere.setVenue(preset.id);
+    this.postFx.setMood(isGlacial);
+
     if (this.iceMaterial.userData.iceUniforms) {
       this.iceMaterial.userData.iceUniforms.uReflectStrength.value = preset.reflectionStrength;
+      this.iceMaterial.userData.iceUniforms.uGlitterStrength.value = preset.glitterStrength ?? 0.25;
+      this.iceMaterial.userData.iceUniforms.uIsGlacial.value = isGlacial ? 1.0 : 0.0;
     }
+  }
+
+  /** Control glaze trail overlay opacity (fades gently during End Summary so calipers shine). */
+  setTrailOpacity(opacity) {
+    if (this.trailMesh?.material) this.trailMesh.material.opacity = opacity;
   }
 
   spawnBurst(x, z, count, kind = 'frost', dirX = 0, dirZ = 0) {
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= this.maxParticles) this.particles.shift();
       const ang = Math.random() * Math.PI * 2;
-      const spd = kind === 'impact' ? 1.4 + Math.random() * 3.4 : 0.4 + Math.random() * 1.25;
-      const spread = kind === 'impact' ? 0.24 : 0.14;
+      const spd = kind === 'impact' ? 1.1 + Math.random() * 2.8 : 0.32 + Math.random() * 1.1;
+      const spread = kind === 'impact' ? 0.22 : 0.14;
       this.particles.push({
         x: x + (Math.random() - 0.5) * spread,
-        y: 0.05 + Math.random() * 0.09,
+        y: 0.04 + Math.random() * 0.08,
         z: z + (Math.random() - 0.5) * spread,
-        vx: Math.cos(ang) * spd + dirX * 0.35,
-        vy: kind === 'impact' ? 0.95 + Math.random() * 1.6 : 0.38 + Math.random() * 0.58,
-        vz: Math.sin(ang) * spd + dirZ * 0.35,
+        vx: Math.cos(ang) * spd + dirX * 0.32,
+        vy: kind === 'impact' ? 0.85 + Math.random() * 1.55 : 0.32 + Math.random() * 0.52,
+        vz: Math.sin(ang) * spd + dirZ * 0.32,
         life: 0,
-        maxLife: kind === 'impact' ? 0.48 + Math.random() * 0.32 : 0.30 + Math.random() * 0.25,
+        maxLife: kind === 'impact' ? 0.46 + Math.random() * 0.30 : 0.28 + Math.random() * 0.24,
         color: kind === 'impact'
-          ? (i % 3 === 0 ? [1.35, 1.05, 0.45] : [1.05, 1.22, 1.38])
-          : [1.05, 1.32, 1.50],
+          ? (i % 4 === 0 ? [1.35, 1.08, 0.55] : [0.85, 1.18, 1.42])
+          : [0.92, 1.15, 1.32],
       });
     }
+
     if (kind === 'impact') {
+      // Spawn spinning 3D faceted crystalline ice shards bursting cleanly outward (never obscuring handle!)
+      const shardCount = Math.min(28, Math.max(12, Math.round(count * 0.5)));
+      for (let s = 0; s < shardCount; s++) {
+        if (this.shards.length >= this.maxShards) this.shards.shift();
+        const ang = (s / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+        const spd = 2.2 + Math.random() * 3.8;
+        this.shards.push({
+          x: x + Math.cos(ang) * (0.14 + Math.random() * 0.10),
+          y: 0.10 + Math.random() * 0.08,
+          z: z + Math.sin(ang) * (0.14 + Math.random() * 0.10),
+          vx: Math.cos(ang) * spd + dirX * 0.45,
+          vy: 1.65 + Math.random() * 2.0,
+          vz: Math.sin(ang) * spd + dirZ * 0.45,
+          rx: Math.random() * Math.PI,
+          ry: Math.random() * Math.PI,
+          rz: Math.random() * Math.PI,
+          vr: 7 + Math.random() * 11,
+          scale: 0.55 + Math.random() * 0.95,
+          life: 0,
+          maxLife: 0.55 + Math.random() * 0.35,
+        });
+      }
+
+      // Delicate crystalline radial frost shockwave (thin crisp ice ripple, zero thick donut!)
       const mesh = new THREE.Mesh(
-        new THREE.RingGeometry(0.06, 0.14, 32),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(1.75, 1.4, 0.72), transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.RingGeometry(0.08, 0.112, 42),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 1.32, 1.55), transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
       );
       mesh.rotation.x = -Math.PI * 0.5;
-      mesh.position.set(x, 0.022, z);
+      mesh.position.set(x, 0.018, z);
       this.scene.add(mesh);
-      this.shockwaves.push({ mesh, life: 0, maxLife: 0.44 });
-      this.cameraShake = Math.min(0.14, this.cameraShake + 0.055);
+      this.shockwaves.push({ mesh, life: 0, maxLife: 0.42 });
+      this.cameraShake = Math.min(0.11, this.cameraShake + 0.045);
     }
   }
 
@@ -612,7 +702,7 @@ export class RinkScene {
     return this.raycaster.ray.intersectPlane(this.icePlane, hit) ? hit : null;
   }
 
-  /** Project a 3D world point onto viewport CSS pixels for floating brass caliper distance tags. */
+  /** Project a 3D world coordinate onto viewport CSS pixels for floating caliper leader badges. */
   projectWorldToScreen(x, y, z) {
     const v = new THREE.Vector3(x, y, z).project(this.camera);
     const w = this.canvas.clientWidth || window.innerWidth;
@@ -628,10 +718,12 @@ export class RinkScene {
     this.housePipEnabled = Boolean(enabled);
   }
 
-  /** Update dual trajectory arcs (natural amber curl + frost-cyan swept branch) during aiming. */
+  /** Update dual sleek 3D curved trajectory ribbons (amber natural curl + frost-cyan swept branch). */
   updateAimOverlay(visible, team, spinDir, dualTraj) {
     this.aimGroup.visible = visible;
+    this.lastSweepCallout = null;
     if (!visible) return;
+
     const hMat = this.handleMats[team] || this.handleMats.crimson;
     this.hackGhost.children[2].material = hMat;
     this.hackGhost.children[3].material = hMat;
@@ -640,36 +732,59 @@ export class RinkScene {
     this.spinIndicator.scale.x = spinDir >= 0 ? 1 : -1;
     this.spinIndicator.rotation.z = this.elapsed * 2.2 * (spinDir >= 0 ? -1 : 1);
 
-    const placeDots = (dots, reticle, traj, minX = -99) => {
-      if (!traj || traj.points.length < 2) {
-        dots.forEach((d) => { d.visible = false; });
-        reticle.visible = false;
-        return;
+    // 1. Natural curl dashed amber ribbon
+    const nat = dualTraj?.natural;
+    if (nat && nat.points.length >= 2) {
+      const geo = buildCurveRibbonGeometry(nat.points, 0.095, 0.022, 1.55);
+      if (geo) {
+        this.naturalRibbonMesh.geometry.dispose();
+        this.naturalRibbonMesh.geometry = geo;
+        this.naturalRibbonMesh.visible = true;
       }
-      const pts = traj.points;
-      for (let i = 0; i < dots.length; i++) {
-        const t = i / Math.max(1, dots.length - 1);
-        const fIdx = t * (pts.length - 1);
-        const i0 = Math.floor(fIdx);
-        const i1 = Math.min(pts.length - 1, i0 + 1);
-        const frac = fIdx - i0;
-        const px = pts[i0].x + (pts[i1].x - pts[i0].x) * frac;
-        const pz = pts[i0].z + (pts[i1].z - pts[i0].z) * frac;
-        const dot = dots[i];
-        dot.position.set(px, 0.022, pz);
-        const sc = 0.72 + Math.sin(t * Math.PI) * 0.45;
-        dot.scale.set(sc, 1, sc);
-        dot.visible = px >= minX;
-      }
-      reticle.position.set(traj.endX, 0.02, traj.endZ);
-      reticle.visible = true;
-    };
+      this.aimReticle.position.set(nat.endX, 0.024, nat.endZ);
+      this.aimReticle.visible = true;
+    } else {
+      this.naturalRibbonMesh.visible = false;
+      this.aimReticle.visible = false;
+    }
 
-    placeDots(this.naturalDots, this.aimReticle, dualTraj?.natural);
-    placeDots(this.sweptDots, this.sweptReticle, dualTraj?.swept, SHEET.nearHogX + 1.0);
+    // 2. Swept-line translucent cyan ribbon starting cleanly where sweeping diverges past near hog
+    const swp = dualTraj?.swept;
+    if (swp && swp.points.length >= 2) {
+      const splitPts = swp.points.filter((p) => p.x >= SHEET.nearHogX + 0.85);
+      if (splitPts.length >= 2) {
+        const geo = buildCurveRibbonGeometry(splitPts, 0.072, 0.020, 1.2);
+        if (geo) {
+          this.sweptRibbonMesh.geometry.dispose();
+          this.sweptRibbonMesh.geometry = geo;
+          this.sweptRibbonMesh.visible = true;
+        }
+        this.sweptReticle.position.set(swp.endX, 0.023, swp.endZ);
+        this.sweptReticle.visible = true;
+
+        if (nat) {
+          const deltaCm = Math.round(Math.hypot(swp.endX - nat.endX, swp.endZ - nat.endZ) * 100);
+          if (deltaCm >= 12) {
+            const anchor = splitPts[Math.floor(splitPts.length * 0.72)];
+            this.lastSweepCallout = {
+              x: anchor.x,
+              y: 0.22,
+              z: anchor.z,
+              deltaCm,
+            };
+          }
+        }
+      } else {
+        this.sweptRibbonMesh.visible = false;
+        this.sweptReticle.visible = false;
+      }
+    } else {
+      this.sweptRibbonMesh.visible = false;
+      this.sweptReticle.visible = false;
+    }
   }
 
-  /** Draw bold 3D brass radial measurement caliper beams & scoring rings on end summary. */
+  /** Draw gleaming 3D brass radial measurement caliper arm & concentric rings on end summary. */
   updateEndCalipers(endSummary) {
     while (this.caliperGroup.children.length > 0) {
       const c = this.caliperGroup.children.pop();
@@ -678,61 +793,76 @@ export class RinkScene {
     }
     if (!endSummary || !endSummary.ranked || endSummary.ranked.length === 0) return;
 
-    const pivot = new THREE.Mesh(
-      new THREE.RingGeometry(0.04, 0.095, 24),
-      new THREE.MeshBasicMaterial({ color: 0xf6d272, transparent: true, opacity: 0.96, side: THREE.DoubleSide, depthWrite: false })
+    // 3D brass center button spindle pivot
+    const spindle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.075, 0.12, 20),
+      this.brassMat
     );
-    pivot.rotation.x = -Math.PI * 0.5;
-    pivot.position.set(SHEET.teeX, 0.026, SHEET.teeZ);
-    this.caliperGroup.add(pivot);
+    spindle.position.set(SHEET.teeX, 0.06, SHEET.teeZ);
+    spindle.castShadow = true;
+    this.caliperGroup.add(spindle);
 
     const topN = Math.min(4, endSummary.ranked.length);
     for (let i = 0; i < topN; i++) {
       const entry = endSummary.ranked[i];
       const isScoring = i < endSummary.points;
-      const color = isScoring ? new THREE.Color(1.45, 1.15, 0.44) : 0x58aedd;
+      const color = isScoring ? new THREE.Color(1.42, 1.12, 0.42) : 0x62b4e2;
       const dx = entry.stone.x - SHEET.teeX;
       const dz = entry.stone.z - SHEET.teeZ;
       const len = Math.hypot(dx, dz);
       if (len > 0.05) {
-        const beam = new THREE.Mesh(
-          new THREE.PlaneGeometry(len, isScoring ? 0.046 : 0.024),
-          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isScoring ? 0.96 : 0.56, depthWrite: false })
-        );
-        beam.rotation.x = -Math.PI * 0.5;
-        beam.rotation.z = -Math.atan2(dz, dx);
-        beam.position.set(SHEET.teeX + dx * 0.5, 0.024, SHEET.teeZ + dz * 0.5);
-        this.caliperGroup.add(beam);
+        // Raised 3D brass caliper arm for #1 shot rock, sleek laser lines for #2-#4
+        if (i === 0) {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(len, 0.022, 0.036), this.brassMat);
+          arm.rotation.y = -Math.atan2(dz, dx);
+          arm.position.set(SHEET.teeX + dx * 0.5, 0.055, SHEET.teeZ + dz * 0.5);
+          arm.castShadow = true;
+          this.caliperGroup.add(arm);
+        } else {
+          const beam = new THREE.Mesh(
+            new THREE.PlaneGeometry(len, isScoring ? 0.038 : 0.022),
+            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isScoring ? 0.90 : 0.55, depthWrite: false })
+          );
+          beam.rotation.x = -Math.PI * 0.5;
+          beam.rotation.z = -Math.atan2(dz, dx);
+          beam.position.set(SHEET.teeX + dx * 0.5, 0.022, SHEET.teeZ + dz * 0.5);
+          this.caliperGroup.add(beam);
+        }
 
         if (i === endSummary.points || (isScoring && i === 0)) {
           const arc = new THREE.Mesh(
-            new THREE.RingGeometry(Math.max(0.05, len - 0.022), len + 0.022, 64),
-            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isScoring ? 0.72 : 0.40, side: THREE.DoubleSide, depthWrite: false })
+            new THREE.RingGeometry(Math.max(0.05, len - 0.020), len + 0.020, 64),
+            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isScoring ? 0.72 : 0.42, side: THREE.DoubleSide, depthWrite: false })
           );
           arc.rotation.x = -Math.PI * 0.5;
-          arc.position.set(SHEET.teeX, 0.019, SHEET.teeZ);
+          arc.position.set(SHEET.teeX, 0.018, SHEET.teeZ);
           this.caliperGroup.add(arc);
         }
       }
       if (isScoring) {
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(STONE.radius * 1.18, STONE.radius * 1.62, 36),
-          new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.2, 0.48), transparent: true, opacity: 0.96, side: THREE.DoubleSide, depthWrite: false })
+          new THREE.RingGeometry(STONE.radius * 1.18, STONE.radius * 1.56, 36),
+          new THREE.MeshBasicMaterial({ color: new THREE.Color(1.45, 1.16, 0.46), transparent: true, opacity: 0.94, side: THREE.DoubleSide, depthWrite: false })
         );
         ring.rotation.x = -Math.PI * 0.5;
-        ring.position.set(entry.stone.x, 0.022, entry.stone.z);
+        ring.position.set(entry.stone.x, 0.020, entry.stone.z);
         this.caliperGroup.add(ring);
       }
     }
   }
 
-  /** Synchronize 3D stones, brooms, spare racks, trails, particles & camera rig. */
-  syncWorld(world, dt = 1 / 60, snapCamera = false) {
+  /** Synchronize 3D stones, articulated curlers, atmosphere, trails, shards & camera rig. */
+  syncWorld(world, dt = 1 / 60, snapCamera = false, aimInfo = null) {
     this.elapsed += dt;
     if (this.iceMaterial.userData.iceUniforms) {
       this.iceMaterial.userData.iceUniforms.uTime.value = this.elapsed;
     }
+    this.atmosphere.update(this.elapsed);
     this.glazeSurface.syncFromGlazeField(world.glaze);
+
+    // Gently attenuate old brush trails on end summary so the house & calipers shine
+    const targetTrailOpacity = (world.phase === 'end_summary' || world.phase === 'match_over') ? 0.24 : 0.92;
+    this.setTrailOpacity(targetTrailOpacity);
 
     const activeIds = new Set();
     for (const s of world.stones) {
@@ -758,10 +888,10 @@ export class RinkScene {
     const house = world.getHouseSummary();
     if (house.ranked.length > 0 && world.phase !== 'end_summary' && world.phase !== 'match_over') {
       const closest = house.ranked[0].stone;
-      this.shotRockHalo.position.set(closest.x, 0.012, closest.z);
-      const pulse = 1 + Math.sin(this.elapsed * 4.2) * 0.06;
+      this.shotRockHalo.position.set(closest.x, 0.011, closest.z);
+      const pulse = 1 + Math.sin(this.elapsed * 4.2) * 0.055;
       this.shotRockHalo.scale.set(pulse, pulse, 1);
-      this.shotRockHalo.material.color.setHex(closest.team === 'crimson' ? 0xf66b60 : 0xf6c954);
+      this.shotRockHalo.material.color.setHex(closest.team === 'crimson' ? 0xf2645a : 0xf4c44e);
       this.shotRockHalo.visible = true;
     } else {
       this.shotRockHalo.visible = false;
@@ -772,37 +902,27 @@ export class RinkScene {
       this.rackStones.ochre.forEach((m, idx) => { m.visible = idx < Math.min(4, world.remaining.ochre); });
     }
 
-    this.animateTwinSweepers(world, dt);
-    this.updateMotionWakes(world.stones);
-    this.stepParticles(dt);
-    this.updateCamera(world, dt, snapCamera);
-  }
+    // Update articulated 3D Nordic curlers (sweepers, hack slider & standing Skip with target broom)
+    const hideCrewForCloseUp = this.cameraMode === 'house' && world.phase === 'sliding';
+    this.crew.update(world, aimInfo, this.elapsed, hideCrewForCloseUp);
 
-  animateTwinSweepers(world, dt) {
+    // Emit delicate frost spray right under active sweepers' brooms
     const active = world.activeStone;
-    if (world.phase === 'sliding' && world.sweepState.active && active && active.inPlay) {
+    if (world.phase === 'sliding' && world.sweepState.active && active && active.inPlay && !active.touchedInShot && dt > 0) {
       const spd = Math.hypot(active.vx, active.vz);
       if (spd > 0.14) {
         const dx = active.vx / spd;
         const dz = active.vz / spd;
-        const ahead = STONE.radius + 0.34;
-        const scrub = Math.sin(world.sweepState.phase) * 0.24;
-        this.sweeperGroup.visible = true;
-        this.sweeperGroup.position.set(active.x + dx * ahead, 0, active.z + dz * ahead);
-        this.sweeperGroup.rotation.y = -Math.atan2(dz, dx);
-
-        const mode = world.sweepState.mode;
-        this.leftBroom.visible = mode === 'both' || mode === 'left';
-        this.rightBroom.visible = mode === 'both' || mode === 'right';
-        this.leftBroom.position.set(0.02, 0, -0.14 + scrub);
-        this.rightBroom.position.set(0.18, 0, 0.14 - scrub);
-        if (dt > 0) this.spawnBurst(active.x + dx * ahead, active.z + dz * ahead, 3, 'frost', dx, dz);
-        return;
+        this.spawnBurst(active.x + dx * (STONE.radius + 0.36), active.z + dz * (STONE.radius + 0.36), 3, 'frost', dx, dz);
       }
     }
-    this.sweeperGroup.visible = false;
+
+    this.updateMotionWakes(world.stones);
+    this.stepParticlesAndShards(dt);
+    this.updateCamera(world, dt, snapCamera);
   }
 
+  /** Render translucent feathered carved-ice wakes behind fast-moving stones. */
   updateMotionWakes(stones) {
     while (this.recoilLines.length > 0) {
       const m = this.recoilLines.pop();
@@ -813,12 +933,14 @@ export class RinkScene {
     for (const s of stones) {
       if (!s.inPlay || !s.trail || s.trail.length < 3) continue;
       const spd = Math.hypot(s.vx, s.vz);
-      if (spd < 0.45 && !s.isActiveDelivery) continue;
-      const pts = s.trail.slice(-20);
+      if (spd < 0.55) continue;
+      const pts = s.trail.slice(-18);
       pts.push({ x: s.x, z: s.z });
       const n = pts.length;
-      const verts = [];
+      const verts = new Float32Array(n * 2 * 3);
+      const uvs = new Float32Array(n * 2 * 2);
       const indices = [];
+
       for (let i = 0; i < n; i++) {
         const p = pts[i];
         const prev = pts[Math.max(0, i - 1)];
@@ -828,29 +950,40 @@ export class RinkScene {
         const len = Math.hypot(tx, tz) || 1;
         const nx = -tz / len;
         const nz = tx / len;
-        const w = (i / Math.max(1, n - 1)) * 0.095;
-        verts.push(p.x - nx * w, 0.017, p.z - nz * w, p.x + nx * w, 0.017, p.z + nz * w);
+        const t = i / Math.max(1, n - 1);
+        const hw = (0.025 + t * 0.115);
+
+        const vi = i * 6;
+        verts[vi]     = p.x - nx * hw;
+        verts[vi + 1] = 0.014;
+        verts[vi + 2] = p.z - nz * hw;
+        verts[vi + 3] = p.x + nx * hw;
+        verts[vi + 4] = 0.014;
+        verts[vi + 5] = p.z + nz * hw;
+
+        const ui = i * 4;
+        uvs[ui] = t; uvs[ui + 1] = 0;
+        uvs[ui + 2] = t; uvs[ui + 3] = 1;
+
         if (i < n - 1) {
           const b = i * 2;
           indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
         }
       }
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(indices);
-      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        color: s.team === 'crimson' ? new THREE.Color(1.35, 0.58, 0.52) : new THREE.Color(1.4, 1.08, 0.48),
-        transparent: true,
-        opacity: Math.min(0.75, 0.28 + spd * 0.14),
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }));
+      const tint = s.team === 'crimson' ? 0xf27d74 : 0xf6cf68;
+      const mat = createFeatheredWakeMaterial(tint, Math.min(0.86, 0.34 + spd * 0.12));
+      const mesh = new THREE.Mesh(geo, mat);
       this.scene.add(mesh);
       this.recoilLines.push(mesh);
     }
   }
 
-  stepParticles(dt) {
+  stepParticlesAndShards(dt) {
+    // 1. Powder frost particles
     const posArr = this.particlePoints.geometry.attributes.position.array;
     const colArr = this.particlePoints.geometry.attributes.color.array;
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -875,6 +1008,35 @@ export class RinkScene {
     this.particlePoints.geometry.attributes.position.needsUpdate = true;
     this.particlePoints.geometry.attributes.color.needsUpdate = true;
 
+    // 2. 3D faceted crystalline ice shards
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const sh = this.shards[i];
+      sh.life += dt;
+      if (sh.life >= sh.maxLife) { this.shards.splice(i, 1); continue; }
+      sh.vy -= 5.8 * dt;
+      sh.x += sh.vx * dt;
+      sh.y = Math.max(0.018, sh.y + sh.vy * dt);
+      sh.z += sh.vz * dt;
+      sh.rx += sh.vr * dt;
+      sh.ry += sh.vr * 0.7 * dt;
+    }
+    for (let i = 0; i < this.maxShards; i++) {
+      if (i < this.shards.length) {
+        const sh = this.shards[i];
+        const fade = Math.max(0.01, 1 - Math.pow(sh.life / sh.maxLife, 1.8));
+        this.shardDummy.position.set(sh.x, sh.y, sh.z);
+        this.shardDummy.rotation.set(sh.rx, sh.ry, sh.rz);
+        this.shardDummy.scale.set(sh.scale * fade, sh.scale * 0.65 * fade, sh.scale * 1.25 * fade);
+      } else {
+        this.shardDummy.position.set(0, -30, 0);
+        this.shardDummy.scale.setScalar(0.001);
+      }
+      this.shardDummy.updateMatrix();
+      this.shardMesh.setMatrixAt(i, this.shardDummy.matrix);
+    }
+    this.shardMesh.instanceMatrix.needsUpdate = true;
+
+    // 3. Delicate frost shock-ripples
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const sw = this.shockwaves[i];
       sw.life += dt;
@@ -886,33 +1048,40 @@ export class RinkScene {
         continue;
       }
       const t = sw.life / sw.maxLife;
-      sw.mesh.scale.setScalar(1 + t * 5.8);
-      sw.mesh.material.opacity = (1 - t) * 0.92;
+      sw.mesh.scale.setScalar(1 + t * 4.4);
+      sw.mesh.material.opacity = (1 - t) * 0.72;
     }
   }
 
   updateCamera(world, dt, snap = false) {
     const tPos = new THREE.Vector3();
     const tLook = new THREE.Vector3();
+
     if (this.cameraMode === 'topdown') {
       tPos.set(0.35, 13.8, 0.01);
       tLook.set(0.35, 0.0, 0.0);
+    } else if (this.cameraMode === 'delivery') {
+      // Iconic ~36° Behind-Hack Broadcast framing: lunging Crimson curler with breath mist rises
+      // cleanly above bottom deck, dual amber/cyan ribbons sweep to Skip's target broom in the house!
+      tPos.set(-11.85, 4.45, 3.55);
+      tLook.set(-0.65, 0.28, -0.06);
     } else if (this.cameraMode === 'house') {
-      // Dramatic ~52° 3D close-up right over the House rings (showcases planar ice reflections & impact!)
-      tPos.set(SHEET.teeX - 1.55, 4.15, 3.05);
-      tLook.set(SHEET.teeX + 0.12, 0.08, -0.04);
-    } else if (this.cameraMode === 'broadcast') {
-      const fx = world.activeStone && world.activeStone.inPlay ? world.activeStone.x : SHEET.releaseX;
-      tPos.set(Math.min(1.2, fx - 4.0), 2.35, 0.25);
-      tLook.set(Math.min(SHEET.teeX + 1.0, fx + 5.6), 0.1, 0.0);
+      // Dramatic ~36° House Close-Up showcasing full 12-ft house, 3D flying shards, snow-pines,
+      // glowing warm amber snow-lanterns & blazing emerald-violet GLSL Aurora Borealis overhead + reflected!
+      tPos.set(1.65, 2.75, 3.55);
+      tLook.set(4.85, 0.52, -0.45);
+    } else if (this.cameraMode === 'caliper') {
+      // Crisp ~65° Caliper Measurement Overhead with generous margin for offset cm leader badges
+      tPos.set(0.70, 10.25, 4.65);
+      tLook.set(1.15, 0.02, -0.06);
     } else if (world.phase === 'aiming' && world.isHumanTurn()) {
-      // Slightly wider overhead while aiming so the hack stone at x=-6.2 stays clearly inside left edge
-      tPos.set(-0.25, 12.95, 3.65);
-      tLook.set(-0.15, 0.0, -0.05);
+      tPos.set(-0.35, 11.45, 5.45);
+      tLook.set(0.15, 0.05, -0.12);
     } else {
-      // Flagship Tight Overhead 3D (~38% larger house & stones, lush cedar boards & spare racks!)
-      tPos.set(0.62, 11.35, 3.28);
-      tLook.set(0.72, 0.0, -0.04);
+      // Flagship ~56° Hero High-Overhead 3D: unmistakably "seen from above" + glowing brass lanterns,
+      // timber beams, panoramic fjord twilight glass, twin sweepers & Skip target broom cleanly framed!
+      tPos.set(0.72, 8.95, 6.25);
+      tLook.set(1.02, 0.14, -0.48);
     }
 
     const alpha = snap ? 1.0 : Math.min(1, dt * 6.5);
@@ -928,6 +1097,8 @@ export class RinkScene {
     }
     this.camera.position.set(this.camPos.x + sx, this.camPos.y, this.camPos.z + sz);
     this.camera.lookAt(this.camLook);
+    // Keep world & inverse matrices immediately fresh for accurate HUD world->screen projection!
+    this.camera.updateMatrixWorld(true);
   }
 
   resize() {
@@ -940,31 +1111,49 @@ export class RinkScene {
     this.postFx.resize(w * dpr, h * dpr);
   }
 
-  /** Execute planar reflection pass -> HDR Bloom & Vignette main pass -> House Zoom PiP inset. */
+  /** Execute planar ice reflection pass -> HDR Bloom & Vignette pass -> Glare-free House Zoom PiP. */
   render() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
 
-    // 1. Real-time planar ice reflection pass (stones, handles, brooms, rails & pavilion lamps)
+    // 1. Real-time planar ice reflection pass (stones, articulated curlers, lanterns & Aurora!)
     this.reflector.renderMirroredIcePass(this.renderer, this.scene, this.camera, this.camLook, [
-      this.iceMesh, this.trailMesh, this.deckMesh, this.aimGroup, this.caliperGroup, this.shotRockHalo, ...this.recoilLines,
+      this.iceMesh, this.trailMesh, this.deckMesh, this.aimGroup, this.caliperGroup,
+      this.shotRockHalo, this.particlePoints, this.shardMesh, ...this.recoilLines,
     ]);
 
-    // 2. Main 3D scene -> HDR Bloom -> Warm Nordic Vignette -> Screen
+    // 2. Main 3D scene -> HDR Bloom -> Scandinavian Vignette -> Screen
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, w, h);
     this.postFx.renderBloomAndVignette(this.scene, this.camera);
 
-    // 3. Crisp top-left orthographic House Close-Up PiP rendered directly over final screen
+    // 3. Glare-free top-left orthographic 12-FT House Zoom Tactical PiP
     if (this.housePipEnabled && this.cameraMode !== 'house') {
-      const pipSize = Math.round(Math.min(w, h) * 0.235);
-      const pipX = 22;
-      const pipY = h - pipSize - 128;
+      const pipSize = Math.round(Math.min(w, h) * 0.225);
+      const pipX = 20;
+      const pipY = h - pipSize - 126;
+
+      const u = this.iceMaterial.userData.iceUniforms;
+      const prevRefl = u ? u.uReflectStrength.value : 0.36;
+      const prevGlit = u ? u.uGlitterStrength.value : 0.24;
+      const prevCC = this.iceMaterial.clearcoat;
+      if (u) {
+        u.uReflectStrength.value = 0.06;
+        u.uGlitterStrength.value = 0.0;
+      }
+      this.iceMaterial.clearcoat = 0.04;
+
       this.renderer.setScissorTest(true);
       this.renderer.setScissor(pipX, pipY, pipSize, pipSize);
       this.renderer.setViewport(pipX, pipY, pipSize, pipSize);
       this.renderer.render(this.scene, this.housePipCamera);
       this.renderer.setScissorTest(false);
+
+      if (u) {
+        u.uReflectStrength.value = prevRefl;
+        u.uGlitterStrength.value = prevGlit;
+      }
+      this.iceMaterial.clearcoat = prevCC;
     }
   }
 }

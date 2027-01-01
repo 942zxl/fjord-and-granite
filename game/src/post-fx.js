@@ -1,4 +1,4 @@
-// Fjord & Granite — lightweight custom HDR Bloom & Scandinavian Filmic Vignette post-processing
+// Fjord & Granite — calibrated HDR Bloom & Scandinavian Filmic Vignette post-processing
 // built directly on Three.js WebGLRenderTarget (zero external postprocessing addon bloat).
 
 import * as THREE from '../vendor/three.module.min.js';
@@ -17,7 +17,9 @@ const BLOOM_EXTRACT_FRAG = `
   uniform float uKnee;
   varying vec2 vUv;
   void main() {
-    vec3 col = texture2D(uScene, vUv).rgb;
+    vec3 rawCol = texture2D(uScene, vUv).rgb;
+    vec3 col = clamp(max(rawCol, vec3(0.0)), vec3(0.0), vec3(8.0));
+    if (col.r != col.r || col.g != col.g || col.b != col.b) col = vec3(0.0);
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     float soft = clamp(lum - uThreshold + uKnee, 0.0, 2.0 * uKnee);
     soft = (soft * soft) / (4.0 * uKnee + 1e-5);
@@ -46,6 +48,7 @@ const COMPOSITE_FRAG = `
   uniform float uBloomStrength;
   uniform float uExposure;
   uniform float uVignette;
+  uniform vec3 uVignetteTint;
   varying vec2 vUv;
 
   vec3 acesToneMap(vec3 x) {
@@ -62,12 +65,11 @@ const COMPOSITE_FRAG = `
     hdr *= uExposure;
     vec3 mapped = acesToneMap(hdr);
 
-    // Subtle warm Scandinavian architectural vignette framing the ice pavilion
-    vec2 centered = (vUv - 0.5) * vec2(1.18, 1.06);
-    float vig = smoothstep(0.48, 1.08, length(centered));
-    mapped = mix(mapped, mapped * vec3(0.76, 0.72, 0.68), vig * uVignette);
+    // Subtle cinematic architectural vignette framing the Nordic curling arena
+    vec2 centered = (vUv - 0.5) * vec2(1.16, 1.06);
+    float vig = smoothstep(0.50, 1.10, length(centered));
+    mapped = mix(mapped, mapped * uVignetteTint, vig * uVignette);
 
-    // Linear to sRGB encoding
     vec3 srgb = pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2));
     gl_FragColor = vec4(srgb, 1.0);
   }
@@ -100,8 +102,8 @@ export class CinematicPostPipeline {
       fragmentShader: BLOOM_EXTRACT_FRAG,
       uniforms: {
         uScene: { value: this.sceneRT.texture },
-        uThreshold: { value: 0.96 },
-        uKnee: { value: 0.34 },
+        uThreshold: { value: 1.14 },
+        uKnee: { value: 0.28 },
       },
       depthTest: false,
       depthWrite: false,
@@ -124,13 +126,26 @@ export class CinematicPostPipeline {
       uniforms: {
         uScene: { value: this.sceneRT.texture },
         uBloom: { value: this.bloomA.texture },
-        uBloomStrength: { value: 0.34 },
-        uExposure: { value: 1.08 },
-        uVignette: { value: 0.34 },
+        uBloomStrength: { value: 0.28 },
+        uExposure: { value: 1.03 },
+        uVignette: { value: 0.32 },
+        uVignetteTint: { value: new THREE.Color(0.76, 0.72, 0.68) },
       },
       depthTest: false,
       depthWrite: false,
     });
+  }
+
+  /** Adjust bloom & vignette palette for indoor warm cedar vs Svalbard aurora night. */
+  setMood(isGlacial) {
+    this.extractMat.uniforms.uThreshold.value = isGlacial ? 0.98 : 1.16;
+    this.compositeMat.uniforms.uBloomStrength.value = isGlacial ? 0.36 : 0.25;
+    this.compositeMat.uniforms.uExposure.value = isGlacial ? 1.08 : 1.02;
+    this.compositeMat.uniforms.uVignetteTint.value.setRGB(
+      isGlacial ? 0.56 : 0.76,
+      isGlacial ? 0.68 : 0.72,
+      isGlacial ? 0.84 : 0.68
+    );
   }
 
   resize(width, height) {
@@ -149,17 +164,14 @@ export class CinematicPostPipeline {
     const prevTM = r.toneMapping;
     r.toneMapping = THREE.NoToneMapping;
 
-    // 1. Render linear HDR scene into multisampled offscreen target
     r.setRenderTarget(this.sceneRT);
     r.clear();
     r.render(scene, camera);
 
-    // 2. Soft-knee bright highlight extraction
     this.quadMesh.material = this.extractMat;
     r.setRenderTarget(this.bloomA);
     r.render(this.quadScene, this.quadCam);
 
-    // 3. Separable 9-tap Gaussian blur (two passes for smooth cinematic halo)
     const bw = this.bloomA.width;
     const bh = this.bloomA.height;
     this.quadMesh.material = this.blurMat;
@@ -176,7 +188,6 @@ export class CinematicPostPipeline {
       r.render(this.quadScene, this.quadCam);
     }
 
-    // 4. Composite HDR scene + bloom + ACES filmic tone map + warm vignette to screen
     this.quadMesh.material = this.compositeMat;
     r.setRenderTarget(null);
     r.render(this.quadScene, this.quadCam);

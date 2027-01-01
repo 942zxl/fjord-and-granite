@@ -97,7 +97,8 @@ export const MATCH_PRESETS = Object.freeze({
 
 export const CAMERA_MODES = Object.freeze([
   { id: 'overhead',  label: 'Overhead 3D' },
+  { id: 'delivery',  label: 'Hack Broadcast' },
+  { id: 'house',     label: 'House Close-Up' },
+  { id: 'caliper',   label: 'Caliper View' },
   { id: 'topdown',   label: 'Top-Down 90°' },
-  { id: 'broadcast', label: 'Broadcast' },
-  { id: 'house',     label: 'House Zoom' },
 ]);
